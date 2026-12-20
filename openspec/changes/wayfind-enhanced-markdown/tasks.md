@@ -204,12 +204,49 @@ one ticket per session, research tickets excepted.
     toggle's shape; T11 the save path and what a refused write does next; T12 the
     cut. T13 verifies the encoding's inertness rather than assuming it.
 
-- [ ] 1.5 **T05 — How do we build the sandbox and previews origin?**
+- [x] 1.5 **T05 — How do we build the sandbox and previews origin?**
   - Type: grilling (HITL). Blocked by: T01, T02.
   - From T02: the framing architecture is ours to choose, so decide between the
     single-iframe and double-iframe shapes rather than inheriting FreeHand's. Also
     decide obligation 18 (`ui/resource-teardown` before any teardown) and
     obligation 19 (advertise `viewState`, or not).
+
+    **Decision.** Resolved 2026-12-20.
+
+    1. **One frame, one server.** A single iframe whose `src` is an endpoint we
+       control on the previews origin, serving the app's bytes with real CSP headers —
+       the specification's own "more performant" example. Our bridge postMessages
+       directly to the view, which already speaks the protocol. It meets every
+       mandatory obligation with one frame instead of FreeHand's two: an iframe, a
+       different origin, `allow-scripts allow-same-origin`, silence before
+       `initialized`, and a host-controlled document whose CSP arrives as a response
+       header. The double-iframe architecture was chosen by FreeHand under a
+       requirement the specification no longer imposes.
+    2. **Apps are responsible for their own assets.** They anchor their paths and
+       declare their domains, the way isometric's server already rewrites root-relative
+       paths against its own origin. We allow declared domains and report an asset
+       that 404s on the card, rather than proxying third-party traffic through our
+       server or blocking cross-origin fetches outright.
+    3. **A grant per mounted card.** A random token on the previews origin, dropped
+       when that card is torn down and at shutdown, never shared with another card or
+       with a file-preview grant — so a stale or hostile app keeps no live URL once
+       its card is gone.
+    4. **Capped twice**: on the read and again on the serve, defaulting to 5 MiB,
+       configurable at the person level, with T12 to pin the number. A page of diagram
+       HTML is not a 15 MiB thing, and capping only the read would leave the serve
+       open.
+    5. **`viewState` is not advertised in v1.** Apps check `hostCapabilities` and carry
+       on without it. Not advertising removes eleven obligations rather than meeting
+       them, nothing in the use case needs an app to remember anything across a reload,
+       and it can be added later without changing what an app sees today.
+    6. **A card stays mounted once mounted.** Teardown happens when the document closes
+       or is switched away from, or when the person removes the app — and each teardown
+       sends `ui/resource-teardown` first, as T02's obligation 18 requires. Unmounting
+       on scroll-out would undo T07's lazy mounting, since scrolling back would re-mount
+       and re-call the tool.
+
+    **Handed on.** T08 designs the card these frames live in; T09 faces the same
+    architecture in the guest role, where our own codeblock apps have nowhere to mount.
   - Charting settled on honouring the host's obligations properly rather than
     shipping a bare sandboxed iframe: untrusted HTML runs in an app that can read
     the person's files, and this is the expensive mistake to make.

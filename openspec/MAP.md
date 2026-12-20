@@ -71,6 +71,12 @@ Standing decisions taken while charting — constraints, not open questions:
   once per server; five failure states, each naming its cause, with source always
   available; and a card takes the height its app reports up to a cap.
 
+- [How do we build the sandbox and previews origin?](changes/wayfind-enhanced-markdown/tasks.md):
+  one frame and one server — a host-controlled endpoint on the previews origin
+  serving the app's bytes under real CSP headers, not FreeHand's two frames; apps own
+  their own assets; a grant per mounted card; capped twice at 5 MiB provisionally;
+  `viewState` not advertised; and a card that stays mounted until the document goes.
+
 ## Not yet specified
 
 <!-- in-scope fog: questions we can feel but cannot yet state sharply. Each patch
@@ -78,6 +84,9 @@ Standing decisions taken while charting — constraints, not open questions:
 
 - Whether a Codeblock Language with no Codeblock App mapped falls back to plain
   highlighting forever, or grows a built-in renderer for the common cases.
+- How many frames a document may hold before memory becomes the binding constraint.
+  T05 keeps cards mounted once mounted and T07 mounts them on scroll, so the ceiling
+  is now a question of numbers rather than of architecture.
 - Cost at scale: a document with a dozen mounted apps, or a very large document.
   When lazy mounting or virtualisation becomes a requirement rather than a worry.
 - How theming, narrow layouts and accessibility behave once real apps are in
