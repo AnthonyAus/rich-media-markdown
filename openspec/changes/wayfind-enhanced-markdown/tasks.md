@@ -48,6 +48,8 @@ one ticket per session, research tickets excepted.
     command or URL), and Codeblock Languages mapped to the candidate Codeblock
     Apps those servers offer. Several languages may share a server, and server
     credentials must not be duplicated per language.
+  - From T04: a language's candidates need a stable order, because the first one
+    is what renders before any Codeblock Preference exists.
   - Settle the schema and its validation; where the file lives (inside the Space,
     in the person's config directory, or discoverable from either); whether
     secrets belong in it; how a candidate's display name is derived from the tool
@@ -55,7 +57,7 @@ one ticket per session, research tickets excepted.
     by hand, or a form that writes it. Also settle that a mapping whose server is
     unreachable at load shows as unavailable rather than breaking the document.
 
-- [ ] 1.4 **T04 — How is the Codeblock Preference encoded, and who is allowed to write it?**
+- [x] 1.4 **T04 — How is the Codeblock Preference encoded, and who is allowed to write it?**
   - Type: grilling (HITL). Blocked by: nothing.
   - The most load-bearing decision in the effort. Charting settled that the
     person's choice of Active Codeblock App is written back into the document
@@ -71,6 +73,40 @@ one ticket per session, research tickets excepted.
     kept or cleaned up.
   - Test the encoding against real documents: nested ticks, a language already
     carrying attributes, an indented block inside a list, a block inside HTML.
+  - Type: grilling (HITL). Blocked by: nothing. Resolved 2026-12-20.
+
+    **Decision.**
+
+    1. **The encoding** is a bare `key=value` token after the language:
+       ` ```d2 app=isometric `. The key is `app`; the value is the candidate's name
+       exactly as the configuration names it, unquoted, with no spaces in it. The
+       rule that comes with it: a renderer that does not understand the attribute
+       still reads the block as plain content of its language. Precedent is
+       already in the documents this project's people keep — `filename=` and
+       `nonumber` in bare form, marimo's heavier `{.marimo hide_code="true"}`
+       rejected.
+    2. **Absence means never chosen.** Opening a document writes nothing. The
+       viewer renders the configuration's first candidate for that language and
+       records nothing until the person toggles.
+    3. **The toggle edits the document, not the file.** It saves immediately only
+       when the document has no other unsaved changes; otherwise the choice rides
+       along with the next save.
+    4. **Writers are the viewer and the source editor.** The Workspace Server never
+       writes. When a document cannot be written — read-only, outside the Space,
+       or a failed write — the toggle still shows, the choice is kept for the
+       session, and the app says plainly that it is not recorded.
+    5. **A write is read-check-write.** Size and mtime are captured when the
+       document is opened; if either has moved the write is refused and the
+       document refreshed rather than clobbered. Writes go to a temporary file and
+       are renamed into place, with every other byte of the document preserved.
+    6. **An attribute naming a vanished app is left alone.** Never stripped, never
+       cleaned up on someone's behalf: the codeblock shows as unavailable and the
+       person chooses again or edits the document themselves.
+
+    **Handed on.** T03 must give a language's candidates a stable order, since the
+    first is the fallback; T07 owns what renders before a choice exists; T08 the
+    toggle's shape; T11 the save path and what a refused write does next; T12 the
+    cut. T13 verifies the encoding's inertness rather than assuming it.
 
 - [ ] 1.5 **T05 — How do we build the sandbox and previews origin?**
   - Type: grilling (HITL). Blocked by: T01, T02.
@@ -150,6 +186,9 @@ one ticket per session, research tickets excepted.
   - The v1 app edits: a text editor over a Document, writing back into the Space.
     A Codeblock Preference write already touches the file, so editing and
     preference-writing are the same problem wearing two hats.
+  - From T04: the write mechanism is already settled — read-check-write on size
+    and mtime, temporary file renamed into place, refused and refreshed rather
+    than clobbered when the document has moved. What is left is when it fires.
   - Settle when a write happens and whether writes are atomic; how the app
     notices its own write versus an external one; conflict behaviour when the
     file changed underneath; undo, and whether it survives a reload; and what the
@@ -166,3 +205,16 @@ one ticket per session, research tickets excepted.
     capabilities and which are updates; and the task granularity
     `openspec-apply-change` expects. Stop at the cut — writing the proposals is
     the work after this map, not a ticket on it.
+- [ ] 1.13 **T13 — Is the `app=` attribute inert to the renderers people actually use?**
+  - Type: research (AFK). Blocked by: nothing. Feeds T07 and T12.
+  - T04 settled the encoding on the strength that a renderer which does not
+    understand it still reads the block as plain content. Verify that rather than
+    assume it, against the renderers a document in the Space will meet: GitHub and
+    GitLab file views, VS Code's preview, Prettier and other markdown formatters,
+    and any renderer of `d2` or mermaid that reads info strings for its own
+    options.
+  - Also settle what the app's own parser must tolerate, with real documents:
+    nested ticks inside a four-tick fence, an info string already carrying another
+    attribute, an indented block inside a list, a block inside an HTML block, and
+    CRLF files. Findings land on a throwaway `research/app-attribute-inertness`
+    branch, never merged; this task keeps a pointer to them.

@@ -36,14 +36,17 @@ Standing decisions taken while charting — constraints, not open questions:
 <!-- the index: one line per resolved ticket — the gist, then the task that holds
      the detail. A decision lives in exactly one place, so never restate one here. -->
 
+- [How is the Codeblock Preference encoded, and who is allowed to write it?](changes/wayfind-enhanced-markdown/tasks.md):
+  a bare `app=<name>` token in the info string, written by the viewer or the source
+  editor into the document itself, never by the Workspace Server; absence means
+  never chosen, a write is read-check-write and refused when the file has moved,
+  and an attribute naming a vanished app is left alone.
+
 ## Not yet specified
 
 <!-- in-scope fog: questions we can feel but cannot yet state sharply. Each patch
      graduates into a ticket when the frontier reaches it. -->
 
-- What happens when a Document changes underneath us — an external editor, a git
-  checkout, a sync client — while it is open here, and while a Codeblock
-  Preference write is in flight.
 - Whether a Codeblock Language with no Codeblock App mapped falls back to plain
   highlighting forever, or grows a built-in renderer for the common cases.
 - Cost at scale: a document with a dozen mounted apps, or a very large document.
