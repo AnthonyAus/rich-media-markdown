@@ -323,7 +323,7 @@ one ticket per session, research tickets excepted.
     attribute, an indented block inside a list, a block inside an HTML block, and
     CRLF files. Findings land on a throwaway `research/app-attribute-inertness`
     branch, never merged; this task keeps a pointer to them.
-- [ ] 1.14 **T14 — What does a mounted app receive as its input?**
+- [x] 1.14 **T14 — What does a mounted app receive as its input?**
   - Type: grilling (HITL). Blocked by: nothing. Feeds T05, T07 and T08.
   - A codeblock has no tool call behind it, but the specification wants a
     `ui/notifications/tool-input` carrying complete arguments after the View
@@ -337,3 +337,48 @@ one ticket per session, research tickets excepted.
     and "this host could not render it"?
   - Also settle whether an app is re-fed when its fence is edited, since a document
     viewer edits, and T04 established that editing writes to the file.
+
+    **Decision (part 1, settled 2026-12-20).** The use case, in the person's words:
+    a document is asked to render; a codeblock references `d2`; the configuration is
+    consulted for which Codeblock Apps `d2` maps to; the mapping for the chosen app
+    is applied to pass the source data to the appropriate arguments; and the result
+    is displayed as a mounted view that can be interacted with.
+
+    1. **The host makes the call.** It calls the candidate's tool with the arguments
+       the configuration mapping describes, then sends `tool-input` and `tool-result`
+       to the view — the specification's lifecycle, not the app pulling its own data.
+       The app-pulls pattern is left to the app's own interactive phase, where the
+       specification allows it (`apps.mdx:1975`) and `visibility: ["app"]` tools exist.
+    2. **Every candidate that is to be fed declares an argument mapping.** There is
+       no conventional default key: the configuration says which argument receives
+       the source, in the shape the server's tool describes. A candidate with no
+       mapping cannot be fed.
+    3. **Mounting does not require a tool; feeding does.** `ui/notifications/tool-input`
+       is unconditionally mandatory and carries the arguments *of a call*
+       (`apps.mdx:1589`), so a resource rendered with no call behind it has no
+       channel for the document's content. Isometric's resource is offered so a host
+       can render it (`mcp/server.mjs:79`), which settles mounting — and settles
+       nothing about feeding it.
+    4. **Errors are attributed to whoever caused them.** A call that runs and fails
+       is the app's or server's error, shown with its message; a failure before the
+       call — no candidate, no server, unreadable resource — is ours, worded as ours.
+    5. **Re-render on save, and on an explicit action on the card** — not on every
+       keystroke. A re-render tears the old view down first, which is where T02's
+       obligation 18 (`ui/resource-teardown` before any teardown) earns its place.
+    6. **No partial input is streamed.** A fence is whole when the document is read,
+       so only the complete `tool-input` is sent.
+    7. **In the guest role our app renders codeblock apps itself.** When it is mounted
+       inside a chat host as the Workspace Server's resource, the same host behaviour
+       applies — and T09 still has to face that our own codeblock apps have nowhere
+       to mount there.
+    8. **A mapping pointing at an app that takes no input is reported, not faked.**
+       The card says the app takes no input and why, rather than mounting an app that
+       silently ignores the document or injecting the source into a third party's
+       HTML against its private contract. The consequence is accepted rather than
+       hidden: **`d2` mapped to isometric cannot render a fence until isometric offers
+       a tool that accepts one.** Isometric and openflowkit are both local projects, so
+       that is work available to us — but it is work on those servers, not here, and
+       until it exists a language mapped only to tool-less apps has no renderer.
+
+    **Handed on.** T05 builds the call and the teardown; T07 the card and its four
+    failure wordings; T08 the toggle over candidates that may not all be feedable.

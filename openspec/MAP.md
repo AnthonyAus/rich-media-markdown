@@ -58,6 +58,13 @@ Standing decisions taken while charting — constraints, not open questions:
   resource URI rather than a tool, because isometric declares no tool metadata;
   config order is the order, and the file stays the record with a form over it.
 
+- [What does a mounted app receive as its input?](changes/wayfind-enhanced-markdown/tasks.md):
+  the host makes the call and pushes the arguments and result to the view, with an
+  argument mapping declared per candidate and no conventional key; mounting needs no
+  tool but feeding does, so a mapping pointing at an app that takes no input is
+  reported rather than faked — which means `d2` needs a source-accepting tool on the
+  app side before isometric can render a fence.
+
 ## Not yet specified
 
 <!-- in-scope fog: questions we can feel but cannot yet state sharply. Each patch
@@ -72,6 +79,10 @@ Standing decisions taken while charting — constraints, not open questions:
 - How this thing is installed and shipped once two roles share one codebase.
 - What "done" means for testing: which behaviours are pinned by tests and which
   are judged by hand.
+- Whether the two apps we intend to mount grow tools that accept a fence's source,
+  and what shape those tools take. T14 ruled the host's side honest without them;
+  whether to build them is work on those servers, and this map only records that
+  `d2` has no renderer until one exists.
 
 ## Out of scope
 
