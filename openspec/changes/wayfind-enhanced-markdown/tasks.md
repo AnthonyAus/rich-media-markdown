@@ -104,7 +104,7 @@ one ticket per session, research tickets excepted.
     card unmounts) and obligation 19 (whether we advertise `viewState` at all, and
     if so where its store lives) both belong to the bridge, so they are T05's.
 
-- [ ] 1.3 **T03 — What is the configuration file's shape, and where does it live?**
+- [x] 1.3 **T03 — What is the configuration file's shape, and where does it live?**
   - Type: grilling (HITL). Blocked by: nothing.
   - Charting settled two levels: MCP servers declared once (name, transport,
     command or URL), and Codeblock Languages mapped to the candidate Codeblock
@@ -118,6 +118,40 @@ one ticket per session, research tickets excepted.
     offering the UI resource; and what the config interface edits — the same file
     by hand, or a form that writes it. Also settle that a mapping whose server is
     unreachable at load shows as unavailable rather than breaking the document.
+
+    **Decision.** Resolved 2026-12-20.
+
+    1. **Two files, merged.** Servers and anything secret live at the person level;
+       Codeblock Language mappings live in the **Space**, so a clone carries them.
+       The **Space** wins where both speak of the same thing. Provisional names,
+       which T12 pins: person level `~/.config/markdown-mcp/config.json`, **Space**
+       level `markdown-mcp.json` at the **Space** root.
+    2. **Server entries use the ecosystem's shape**, not one of ours:
+       `name → { command, args, env, cwd }` or `name → { url }`. A block copied
+       from `.mcp.json` or FreeHand's `config.json` pastes straight in — all three
+       servers in `~/.freehand/config.json` already sit in that shape. `env` values
+       may reference environment variables; they do not hold literals.
+    3. **A candidate names a resource URI, plus the server that owns it.** This is
+       forced by the two apps we intend to mount: openflowkit hangs
+       `_meta.ui.resourceUri` on a tool, while isometric declares no `_meta` on any
+       of its tools and offers only `ui://d23d/isometric-scene`. Tool metadata is
+       confirmation, never a requirement. This also carries T02's two obligations
+       as validation: a URI must start with `ui://`, and a mime type of plain
+       `text/html` is accepted rather than refused, because isometric serves it and
+       must render on day one.
+    4. **Config order is the order**, and the first candidate is the fallback T04
+       left open. A display name comes from the resource's `title`, falling back to
+       the server name, with an optional `title` on the candidate overriding both.
+    5. **The file is the record; the interface is a form over it.** It validates as
+       the person types, writes atomically through the read-check-write path T04
+       settled, and leaves a raw editor for anything the form does not model.
+    6. **Faults are reported where they bite.** An unknown server name, an
+       unreachable server and an unreadable resource are each reported against the
+       codeblocks that need them — once at load and again on the card. Every other
+       language still renders, so a typo never locks the viewer out.
+
+    **Handed on.** T14 asks what a mounted app is given, which the candidate rule
+    makes sharp. T05 owes the bridge, T07 the card, T12 the file names.
 
 - [x] 1.4 **T04 — How is the Codeblock Preference encoded, and who is allowed to write it?**
   - Type: grilling (HITL). Blocked by: nothing.
@@ -289,3 +323,17 @@ one ticket per session, research tickets excepted.
     attribute, an indented block inside a list, a block inside an HTML block, and
     CRLF files. Findings land on a throwaway `research/app-attribute-inertness`
     branch, never merged; this task keeps a pointer to them.
+- [ ] 1.14 **T14 — What does a mounted app receive as its input?**
+  - Type: grilling (HITL). Blocked by: nothing. Feeds T05, T07 and T08.
+  - A codeblock has no tool call behind it, but the specification wants a
+    `ui/notifications/tool-input` carrying complete arguments after the View
+    initialises, and a `ui/notifications/tool-result` when execution completes.
+    Nothing in it says what a host passes when the data is a fence rather than a
+    tool result.
+  - Settle: does the fence's text go as the arguments, as the result, or through a
+    call to a tool the server declares — and what happens for an app that declares
+    no tool at all, which isometric's does not? What does an app do with a fence it
+    cannot interpret, and who owns the difference between "your `d2` is invalid"
+    and "this host could not render it"?
+  - Also settle whether an app is re-fed when its fence is edited, since a document
+    viewer edits, and T04 established that editing writes to the file.

@@ -52,6 +52,12 @@ Standing decisions taken while charting — constraints, not open questions:
   breaks the mime-type rule, and rendering a document is not automatically the user
   action an entrypoint needs.
 
+- [What is the configuration file's shape, and where does it live?](changes/wayfind-enhanced-markdown/tasks.md):
+  two merged files — servers and secrets at the person level, codeblock mappings in
+  the Space — holding servers in the ecosystem's own shape; a candidate names a
+  resource URI rather than a tool, because isometric declares no tool metadata;
+  config order is the order, and the file stays the record with a form over it.
+
 ## Not yet specified
 
 <!-- in-scope fog: questions we can feel but cannot yet state sharply. Each patch
