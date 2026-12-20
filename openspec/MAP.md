@@ -77,6 +77,12 @@ Standing decisions taken while charting — constraints, not open questions:
   their own assets; a grant per mounted card; capped twice at 5 MiB provisionally;
   `viewState` not advertised; and a card that stays mounted until the document goes.
 
+- [How is the Space defined, and what bounds it?](changes/wayfind-enhanced-markdown/tasks.md):
+  one directory declared at launch; `.md` and `.markdown` are Documents; containment
+  is FreeHand's `check_within` ported, following no symlink on the way; anything inside
+  may be served while only Documents are editable; links navigate inside and are
+  refused outside; and the Space is watched, refusing a refresh over unsaved edits.
+
 ## Not yet specified
 
 <!-- in-scope fog: questions we can feel but cannot yet state sharply. Each patch
@@ -84,6 +90,9 @@ Standing decisions taken while charting — constraints, not open questions:
 
 - Whether a Codeblock Language with no Codeblock App mapped falls back to plain
   highlighting forever, or grows a built-in renderer for the common cases.
+- Several roots in one Space — `docs/` beside `notes/` — and what a link or a
+  relative image means when a document could belong to more than one of them. T06
+  chose one root at launch; this is what a second would cost.
 - How many frames a document may hold before memory becomes the binding constraint.
   T05 keeps cards mounted once mounted and T07 mounts them on scroll, so the ceiling
   is now a question of numbers rather than of architecture.

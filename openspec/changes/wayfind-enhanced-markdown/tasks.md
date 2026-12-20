@@ -257,7 +257,7 @@ one ticket per session, research tickets excepted.
     what this costs in a TypeScript/Node app that is not FreeHand — including
     whether the ported client and the previews server can be one component.
 
-- [ ] 1.6 **T06 — How is the Space defined, and what bounds it?**
+- [x] 1.6 **T06 — How is the Space defined, and what bounds it?**
   - Type: grilling (HITL). Blocked by: nothing.
   - The Space is the one boundary everything else respects: nothing the app shows,
     edits or writes lives outside it.
@@ -268,6 +268,36 @@ one ticket per session, research tickets excepted.
     local links buttons whose paths are checked by the server, so the check needs
     a home; whether Documents are watched for external change; and how relative
     links and images resolve.
+
+    **Decision.** Resolved 2026-12-20.
+
+    1. **One directory, declared at launch**, with the Space-level configuration file
+       found at its root — which only works because there is one root to find it in.
+       Several roots go to the fog: it multiplies every path check and every link
+       resolution, and no document in the use case needs it yet.
+    2. **`.md` and `.markdown` are Documents**, with the extension list overridable in
+       the Space-level configuration. Nothing that merely parses as markdown is opened
+       by accident.
+    3. **Containment is `check_within`, ported**: lexical containment plus a
+       name-by-name `lstat` walk that follows no symlink or reparse point on the way,
+       the root resolved once, and the final name allowed to be anything since it is
+       not followed. FreeHand's is ninety-two lines of standard-library Python. A
+       `resolve()`-then-prefix test is the classic escape: one symlinked subdirectory
+       inside a document collection walks out to anywhere on the disk, and a document
+       we opened is exactly what could contain one.
+    4. **Anything inside the Space may be served as an asset; only Documents are
+       editable.** The boundary that matters is write access, not read access. The file
+       tree hides dot-directories and `node_modules` by default, overridable.
+    5. **Links are navigable and checked.** A link resolving inside the Space opens
+       that Document; one resolving outside is refused with a message; `http(s)` opens
+       as usual; `file://` and every other scheme is refused.
+    6. **The Space is watched.** A changed Document refreshes when it is clean; when it
+       holds unsaved edits the refresh is refused and the person told. A viewer that
+       silently shows a stale document is worse than one that says it changed, and
+       discarding work to satisfy a checkout is the one outcome T04 exists to prevent.
+
+    **Handed on.** T10 the shell, which now has a bounded Space to lay out; T11 the
+    save path, whose staleness rule this confirmed from the other side.
 
 - [x] 1.7 **T07 — How does the renderer hold an app inside a codeblock?**
   - Type: grilling (HITL). Blocked by: T01.
