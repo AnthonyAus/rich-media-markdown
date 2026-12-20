@@ -232,13 +232,44 @@ one ticket per session, research tickets excepted.
     a home; whether Documents are watched for external change; and how relative
     links and images resolve.
 
-- [ ] 1.7 **T07 — How does the renderer hold an app inside a codeblock?**
+- [x] 1.7 **T07 — How does the renderer hold an app inside a codeblock?**
   - Type: grilling (HITL). Blocked by: T01.
   - From T01: what the ported renderer already gives us, and what the codeblock
     hook has to add on top of it.
   - From T02: does rendering the codeblocks of an opened document count as the user
     action the specification requires before an entrypoint is opened? Settle it
     here rather than inheriting an assumption.
+
+    **Decision.** Resolved 2026-12-20.
+
+    1. **The hook is a marker, not knowledge.** The renderer marks a codeblock whose
+       language has candidates — `data-lang` plus a marker on the `.code` container it
+       already emits — and a separate layer mounts views into those containers. The
+       renderer stays pure: escaped markup out, no knowledge of apps. FreeHand already
+       works this way, delegating by querying `.code` and `button.closest(".code")`.
+    2. **A card shows its source first**, with the app mounting over it when ready.
+       The source is always true, so every failure path degrades to the same thing for
+       free and there is no skeleton to design.
+    3. **Cards mount when they scroll into view**, with a generous margin. A document
+       with forty `d2` blocks must not spawn forty frames and forty tool calls before
+       a line is read.
+    4. **Rendering a codeblock is not opening an entrypoint.** Entrypoints are
+       server-declared affordances of a host's own UI, typed `global` or `thread`; we
+       render a resource with data we pass, so ordinary tool-call handling applies and
+       the specification leaves consent to us. Consent is therefore **asked once per
+       server and remembered**, the way FreeHand's allow dialog works — not per card,
+       which teaches people to click through it, and not never, which lets a document
+       opened elsewhere reach the network in silence.
+    5. **Five failure states, each naming its cause and its fix**: no candidates mapped
+       for that language; server configured but unreachable; resource unreadable; app
+       takes no input; app errored. Every card carries a permanent "show source"
+       toggle regardless of state, so a document is fully readable with every app
+       broken.
+    6. **A card takes the height its app reports, up to a cap**, scrolling inside beyond
+       it. An unbounded card makes a document with three diagrams unscrollable.
+
+    **Handed on.** T05 builds the frame and the teardown that state 5's errors arrive
+    through; T08 designs the toggle over candidates that not all of these states allow.
   - Charting settled that a rendered app sits inline, replacing its Codeblock in
     the document flow as a card — not in a drawer, which is a later phase.
   - With the reuse inventory in hand, decide how the ported renderer recognises a

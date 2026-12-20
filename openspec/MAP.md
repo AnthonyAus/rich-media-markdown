@@ -65,6 +65,12 @@ Standing decisions taken while charting — constraints, not open questions:
   reported rather than faked — which means `d2` needs a source-accepting tool on the
   app side before isometric can render a fence.
 
+- [How does the renderer hold an app inside a codeblock?](changes/wayfind-enhanced-markdown/tasks.md):
+  a marker in the markup rather than knowledge in the renderer; the card shows its
+  source first and mounts over it; cards mount on scroll into view; consent is asked
+  once per server; five failure states, each naming its cause, with source always
+  available; and a card takes the height its app reports up to a cap.
+
 ## Not yet specified
 
 <!-- in-scope fog: questions we can feel but cannot yet state sharply. Each patch
@@ -79,6 +85,9 @@ Standing decisions taken while charting — constraints, not open questions:
 - How this thing is installed and shipped once two roles share one codebase.
 - What "done" means for testing: which behaviours are pinned by tests and which
   are judged by hand.
+- What "remembered" consent per server means over time: whether it survives a
+  changed server command, a changed configuration, or a document from elsewhere, and
+  whether a person can revoke it. T07 settled that it is asked once; not for how long.
 - Whether the two apps we intend to mount grow tools that accept a fence's source,
   and what shape those tools take. T14 ruled the host's side honest without them;
   whether to build them is work on those servers, and this map only records that
