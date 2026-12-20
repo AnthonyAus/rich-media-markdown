@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-20
+goal: Chart the enhanced markdown mcp-app as a map of decision tickets, resolved
+  until the way to a v1 spec is clear
+skip_specs: true

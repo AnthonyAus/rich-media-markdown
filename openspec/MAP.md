@@ -1,0 +1,67 @@
+# Map: Enhanced Markdown MCP App
+
+The low-resolution view of one effort, loaded once per session. Labels:
+`wayfinder:map`. Operated as described in `ISSUE-TRACKER.md`; tickets live as
+tasks in `openspec/changes/wayfind-enhanced-markdown/tasks.md`, and open tickets
+are not listed here — they are found by reading that file.
+
+## Destination
+
+A spec to hand off: OpenSpec change proposals under `openspec/changes/`, each with
+its specs, design and tasks, complete enough that someone can implement v1 without
+further discovery. Wayfinder plans; it does not build.
+
+## Notes
+
+Domain: a viewer and editor for a directory of Markdown documents that also hosts
+other servers' MCP applications inside those documents. Vocabulary is settled in
+`GLOSSARY.md` at the repo root — read it before naming anything, and write terms
+back to it the moment they settle. Prefer "codeblock" to "fence" everywhere.
+
+Skills every session should consult: `grilling` and `domain-modeling` for any
+decision ticket; `research` for research tickets; `prototype` for the toggle
+ticket; the `openspec-*` skills once the destination is reached.
+
+Standing decisions taken while charting — constraints, not open questions:
+
+- Stack is TypeScript/Node end to end.
+- One codebase serves both roles: the standalone app over the Space, and the
+  Workspace Server that offers the Space to a chat host.
+- Code taken from Microsoft FreeHand (MIT) is attributed the way its
+  `THIRD_PARTY_NOTICES.md` does.
+- Reuse is porting, not forking: FreeHand is Python plus a vanilla-JS web tier.
+
+## Decisions so far
+
+<!-- the index: one line per resolved ticket — the gist, then the task that holds
+     the detail. A decision lives in exactly one place, so never restate one here. -->
+
+## Not yet specified
+
+<!-- in-scope fog: questions we can feel but cannot yet state sharply. Each patch
+     graduates into a ticket when the frontier reaches it. -->
+
+- What happens when a Document changes underneath us — an external editor, a git
+  checkout, a sync client — while it is open here, and while a Codeblock
+  Preference write is in flight.
+- Whether a Codeblock Language with no Codeblock App mapped falls back to plain
+  highlighting forever, or grows a built-in renderer for the common cases.
+- Cost at scale: a document with a dozen mounted apps, or a very large document.
+  When lazy mounting or virtualisation becomes a requirement rather than a worry.
+- How theming, narrow layouts and accessibility behave once real apps are in
+  frames.
+- How this thing is installed and shipped once two roles share one codebase.
+- What "done" means for testing: which behaviours are pinned by tests and which
+  are judged by hand.
+
+## Out of scope
+
+Ruled beyond the destination, closed to the frontier. These return only as fresh
+efforts if the destination is redrawn.
+
+- **The rich (WYSIWYG) editor** — settled as a follow-on change rather than part
+  of v1; markdown round-trip fidelity is a problem worth its own map.
+- **The preview drawer** — FreeHand's clip-a-widget-out-to-a-drawer pattern,
+  settled as a later phase behind the inline card.
+- **Writing documents from a chat host** — settled as read-only for the Workspace
+  Server; host-side writes are a separate trust decision.
