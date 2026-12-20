@@ -42,6 +42,16 @@ Standing decisions taken while charting — constraints, not open questions:
   never chosen, a write is read-check-write and refused when the file has moved,
   and an attribute naming a vanished app is left alone.
 
+- [What exactly do we take from FreeHand, and in what form?](changes/wayfind-enhanced-markdown/tasks.md):
+  port, never fork — `md.js` near-verbatim minus its brand icons, the bridge's
+  protocol with its transport rewritten, the previews origin's design in Node, and
+  FreeHand's MCP client left behind for the official TypeScript SDK.
+- [What does a host owe an MCP application, and where does each obligation land?](changes/wayfind-enhanced-markdown/tasks.md):
+  twenty-one obligations cited by line in the specification; the framing
+  architecture is ours to choose rather than FreeHand's, our first document already
+  breaks the mime-type rule, and rendering a document is not automatically the user
+  action an entrypoint needs.
+
 ## Not yet specified
 
 <!-- in-scope fog: questions we can feel but cannot yet state sharply. Each patch

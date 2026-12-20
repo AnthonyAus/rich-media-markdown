@@ -10,7 +10,7 @@ one ticket per session, research tickets excepted.
 
 ## 1. Wayfinding tickets
 
-- [ ] 1.1 **T01 — What exactly do we take from FreeHand, and in what form?**
+- [x] 1.1 **T01 — What exactly do we take from FreeHand, and in what form?**
   - Type: research (AFK). Blocked by: nothing.
   - Inventory the four candidate pieces and answer for each — take as-is, port,
     rewrite, or leave behind — and what it costs: `src/freehand/web/md.js` (is it
@@ -24,7 +24,36 @@ one ticket per session, research tickets excepted.
   - Findings land on a throwaway `research/freehand-reuse-inventory` branch,
     never merged; this task keeps a pointer to them.
 
-- [ ] 1.2 **T02 — What does a host owe an MCP application, and where does each obligation land?**
+    **Decision.** Resolved 2026-12-20. Findings: branch
+    `research/freehand-reuse-inventory`, file `docs/research/freehand-reuse-inventory.md`
+    (not merged; read it off that branch).
+
+    Port, do not fork. Per piece:
+
+    - `md.js` — **port near-verbatim** as a TypeScript module, exporting `markdown`,
+      `diffHtml`, `highlight`, `codeBlock`. It has no DOM, network or FreeHand
+      references at all, so the port is a wrapper, not a rewrite. **Drop
+      `BRAND_PATHS`**: the Simple Icons paths for code hosting services have no use
+      in a document viewer, and dropping them drops a CC0 licence obligation.
+    - `WidgetBridge` — **port the protocol, rewrite the transport**. The ~180 lines
+      of `ui/` message handling are the asset; the calls into FreeHand's
+      authenticated API (`/api/mcp/call`, `/api/mcp/answer`, `/api/mcp/allow`,
+      `/api/open-link`) are not, and none of its session, toast or dialog helpers
+      survive into a document viewer.
+    - `html_preview.py` — **port the design, rewrite in Node**: the previews origin,
+      per-instance grants, and the CSP composer that builds a header from the
+      domains a server declared. The Python is `http.server`; in Node it is
+      `node:http` and a Map.
+    - `mcp.py` — **leave behind**. The official `@modelcontextprotocol/sdk`
+      (1.32.1, already in this ecosystem) types `capabilities.extensions`, so the
+      client is a dependency rather than a port. Two things stay ours: declaring
+      the extension, and capping what `resources/read` returns.
+
+    Attribution follows FreeHand's own `THIRD_PARTY_NOTICES.md`: keep the MIT
+    copyright for anything vendored. `file-icons.js` (Apache-2.0) is the app
+    shell's question, not this one.
+
+- [x] 1.2 **T02 — What does a host owe an MCP application, and where does each obligation land?**
   - Type: research (AFK). Blocked by: nothing.
   - We are the Host in SEP-1865 terms: untrusted HTML from another server runs in
     a frame we control, in an app that can read the person's files. Produce the
@@ -41,6 +70,39 @@ one ticket per session, research tickets excepted.
     servers that declare nothing.
   - Findings land on a throwaway `research/sep1865-host-obligations` branch,
     never merged; this task keeps a pointer to them.
+
+    **Decision.** Resolved 2026-12-20. Findings: branch
+    `research/sep1865-host-obligations`, file `docs/research/sep1865-host-obligations.md`
+    (not merged; read it off that branch).
+
+    Twenty-one obligations, cited by line in the specification
+    (`modelcontextprotocol/ext-apps`, `specification/draft/apps.mdx`), each mapped
+    to the component that owes it. Three conclusions carry forward:
+
+    1. **The framing architecture is ours to choose.** FreeHand's design doc claims
+       a host "MUST put a sandbox proxy between the page and the view"; the
+       specification says the opposite — it "does not require Hosts to use any one
+       particular framing mechanism", and both the single- and double-iframe flows
+       are non-normative examples. What is mandatory is obligations 8–12: an iframe,
+       a different origin, the two sandbox flags, silence before
+       `ui/notifications/initialized`, and a host-served document carrying real CSP
+       headers. T05 therefore chooses between two lawful shapes instead of
+       inheriting one.
+    2. **Two obligations bind the codeblocks directly**, and neither is about the
+       frame: a UI resource URI must start with `ui://`, and its mime type must be
+       `text/html;profile=mcp-app`. Our first document already breaks the second —
+       isometric serves plain `text/html` and declares no `_meta.ui` at all — so
+       coping with an undeclared server is a day-one requirement, landing on the
+       spec's restrictive default, never on a widened one.
+    3. **Rendering a document is not automatically a user action.** The spec forbids
+       opening an entrypoint except on one, and forbids a view or server triggering
+       it. Whether rendering the codeblocks of an opened document counts has to be
+       settled deliberately in T07, not assumed.
+
+    Also settled here and handed on: obligation 18 (a host must send
+    `ui/resource-teardown` before tearing a View down — the one that bites when a
+    card unmounts) and obligation 19 (whether we advertise `viewState` at all, and
+    if so where its store lives) both belong to the bridge, so they are T05's.
 
 - [ ] 1.3 **T03 — What is the configuration file's shape, and where does it live?**
   - Type: grilling (HITL). Blocked by: nothing.
@@ -110,6 +172,10 @@ one ticket per session, research tickets excepted.
 
 - [ ] 1.5 **T05 — How do we build the sandbox and previews origin?**
   - Type: grilling (HITL). Blocked by: T01, T02.
+  - From T02: the framing architecture is ours to choose, so decide between the
+    single-iframe and double-iframe shapes rather than inheriting FreeHand's. Also
+    decide obligation 18 (`ui/resource-teardown` before any teardown) and
+    obligation 19 (advertise `viewState`, or not).
   - Charting settled on honouring the host's obligations properly rather than
     shipping a bare sandboxed iframe: untrusted HTML runs in an app that can read
     the person's files, and this is the expensive mistake to make.
@@ -134,6 +200,11 @@ one ticket per session, research tickets excepted.
 
 - [ ] 1.7 **T07 — How does the renderer hold an app inside a codeblock?**
   - Type: grilling (HITL). Blocked by: T01.
+  - From T01: what the ported renderer already gives us, and what the codeblock
+    hook has to add on top of it.
+  - From T02: does rendering the codeblocks of an opened document count as the user
+    action the specification requires before an entrypoint is opened? Settle it
+    here rather than inheriting an assumption.
   - Charting settled that a rendered app sits inline, replacing its Codeblock in
     the document flow as a card — not in a drawer, which is a later phase.
   - With the reuse inventory in hand, decide how the ported renderer recognises a
