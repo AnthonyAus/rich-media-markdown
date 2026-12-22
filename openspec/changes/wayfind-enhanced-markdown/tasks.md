@@ -585,5 +585,19 @@ one ticket per session, research tickets excepted.
     block below; or **(c)** move it out of the document entirely, which reverses T04.
   - Also settle what happens to a preference written before this decision, and whether
     milkdown's own language picker may overwrite a language this app does not own.
+  - Found since, and it sharpens the choice: milkdown already carries a
+    `preserveSource` mechanism (`@milkdown/transformer`'s `source/preserve.ts`, exposed
+    as a `preserveSource` config flag that crepe sets). It reuses the loaded document's
+    source text for any block the document has not changed, checked by re-parsing, and
+    its own fixtures include `code-block.md` and `many-code-blocks.md`. So an untouched
+    fence survives a load and save with its info string intact — but the moment anyone
+    edits that block, including milkdown's language picker, it is re-serialised and the
+    meta is gone. A safety net, not a fix.
+  - If (a) is chosen, the patch is small and located: `preset-commonmark`'s
+    `node/code-block.ts` takes a `meta` attribute, reads `node.meta` on parse and passes
+    `{ lang, meta }` on serialise. The serializer already accepts arbitrary props, and
+    mdast's code node already has `meta`, so no transformer change is needed. Milkdown
+    is MIT. What remains is how the patch is carried: a fork, a patched dependency, an
+    upstream pull request, or our own node schema in place of the preset's.
 
     failure wordings; T08 the toggle over candidates that may not all be feedable.
