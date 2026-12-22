@@ -500,6 +500,20 @@ one ticket per session, research tickets excepted.
   - Also settle whether an app is re-fed when its fence is edited, since a document
     viewer edits, and T04 established that editing writes to the file.
 
+    **Answers, 2026-12-22.** Save is explicit and only in edit mode; a change made
+    outside edit mode is not saved when the window closes, and the operator may be
+    warned with the chance to toggle edit mode and save first. Our own write is
+    recognised by the size and mtime fingerprint T04 already captures, so the watcher's
+    echo is not mistaken for an outside edit. Undo is the editor's own session history.
+    Writes go through **Storage**, which says whether a mount can be written to, so a
+    read-only mount degrades the editor rather than failing at save time. In view mode
+    cards re-render live as the source changes, notified through the bus; in edit mode a
+    save that finds the source has moved offers a merge, reviewed before the write.
+
+    Two points these answers leave open are asked rather than assumed: whether a
+    **Codeblock Preference** toggled in view mode writes at once or waits, and how much
+    merge is in v1.
+
     **Decision (part 1, settled 2026-12-20).** The use case, in the person's words:
     a document is asked to render; a codeblock references `d2`; the configuration is
     consulted for which Codeblock Apps `d2` maps to; the mapping for the chosen app
