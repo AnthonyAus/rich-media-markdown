@@ -15,6 +15,7 @@ import type { Node } from "@milkdown/prose/model";
 import { setMarkdown } from "@milkdown/utils";
 
 import { applyFormat, formatState, type FormatKind, type FormatState } from "./format.js";
+import { applyTable, tablePlace, type TableKind, type TablePlace } from "./table-edit.js";
 import { commonmarkWithOurCodeBlock } from "./preset.js";
 import { spliceSave, type BlockLayout, type SerialiseBlock } from "./save-path.js";
 
@@ -23,6 +24,10 @@ export interface MilkdownEditor {
   format(kind: FormatKind): boolean;
   /** What is applied where the caret is, so a palette can say so. */
   formatState(): FormatState;
+  /** Run one table control, and say whether it took. */
+  table(kind: TableKind): boolean;
+  /** Where the caret is in a table, so the palette knows when to offer them. */
+  tableAt(): TablePlace;
   /** Watch the caret. Returns the way to stop watching. */
   onSelectionChange(handler: () => void): () => void;
   /** Show a document, and remember where its blocks came from in it. */
@@ -58,6 +63,8 @@ export async function createMilkdownEditor(host: HTMLElement): Promise<MilkdownE
   return {
     format: (kind) => editor.action((ctx) => applyFormat(ctx, kind)),
     formatState: () => editor.action((ctx) => formatState(ctx)),
+    table: (kind) => editor.action((ctx) => applyTable(ctx, kind)),
+    tableAt: () => editor.action((ctx) => tablePlace(ctx)),
     onSelectionChange: (handler) => {
       // Milkdown has no event for the caret moving, so the view's own DOM is watched: a palette
       // that only answers when a button is pressed would never say what typing had just applied.

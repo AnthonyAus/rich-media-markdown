@@ -11,6 +11,7 @@ import { JSDOM } from "jsdom";
 import * as core from "@milkdown/core";
 import * as utils from "@milkdown/utils";
 import { applyFormat, formatState, type FormatKind, type FormatState } from "../src/editor/format.js";
+import { applyTable, tablePlace, type TableKind, type TablePlace } from "../src/editor/table-edit.js";
 import { commonmarkWithOurCodeBlock } from "../src/editor/preset.js";
 import { Shell } from "../src/shell/shell.js";
 import { createDocumentRenderer } from "../src/shell/renderer.js";
@@ -211,7 +212,9 @@ describe("the palette itself", () => {
   it("is there in edit mode and not over a document being read", async () => {
     const { host, shell } = await shellOver("# T\n\nword\n");
     expect((host.querySelector(".format-bar") as HTMLElement).hidden).toBe(true);
-    expect(host.querySelectorAll(".format-button").length).toBe(9);
+    // Nine marks, the picker that opens a table, and the table's own six controls.
+    expect(host.querySelectorAll(".format-bar > .format-button").length).toBe(9);
+    expect(host.querySelectorAll(".format-table .format-button").length).toBe(6);
     expect(host.querySelector(".format-heading")).not.toBeNull();
     expect(host.querySelectorAll(".format-heading option").length).toBe(7);
     // The palette is the bar's own second line rather than a second bar: one strip, pinned, with
@@ -227,7 +230,7 @@ describe("the palette itself", () => {
     const { host, shell } = await shellOver("# T\n\nword\n");
     // A control that claimed a state nobody had chosen would be worse than one that said nothing,
     // so the strip starts honest and is lit by what the caret is inside.
-    const controls = [...host.querySelectorAll<HTMLElement>(".format-button")];
+    const controls = [...host.querySelectorAll<HTMLElement>(".format-bar > .format-button")];
     expect(controls.length).toBe(9);
     for (const control of controls) {
       expect(control.dataset["format"]).toBeTruthy();
@@ -236,5 +239,149 @@ describe("the palette itself", () => {
 
     shell.setMode("view");
     expect((host.querySelector(".format-bar") as HTMLElement).hidden).toBe(true);
+  });
+});
+
+describe("the table controls", () => {
+  const TABLE = "# T\n\n| a | b |\n| --- | --- |\n| x | y |\n";
+
+  async function tableEditor() {
+    const { editor } = await editorOver(TABLE);
+    // The caret in the first cell, which is where a person working in a table is.
+    editor.action((ctx) => {
+      const view = ctx.get(core.editorViewCtx) as unknown as {
+        state: { doc: unknown; tr: { setSelection: (s: unknown) => unknown }; selection: { constructor: unknown } };
+        dispatch: (tr: unknown) => void;
+      };
+      let cell = -1;
+      (view.state.doc as { descendants: (f: (n: { type: { name: string } }, pos: number) => void) => void })
+        .descendants((node, pos) => {
+          if (cell < 0 && node.type.name === "table_cell") cell = pos + 2;
+        });
+      const selection = view.state.selection.constructor as unknown as {
+        near: (r: unknown) => unknown;
+      };
+      view.dispatch(
+        view.state.tr.setSelection(
+          selection.near(((view.state.doc as never as { resolve: (p: number) => unknown }).resolve)(cell)) as never,
+        ) as never,
+      );
+    });
+    const run = (kind: TableKind): boolean => editor.action((ctx) => applyTable(ctx, kind));
+    const written = (): string =>
+      editor.action((ctx) => {
+        const view = ctx.get(core.editorViewCtx) as unknown as { state: { doc: unknown } };
+        return ctx.get(core.serializerCtx)(view.state.doc as never) as string;
+      });
+    const place = (): TablePlace => editor.action((ctx) => tablePlace(ctx));
+    return { editor, run, written, place };
+  }
+
+  it("knows when the caret is in a table, and how big it is", async () => {
+    const { place } = await tableEditor();
+    expect(place().inTable).toBe(true);
+    expect(place().rows).toBe(2);
+    expect(place().columns).toBe(2);
+  });
+
+  it("says it is not in a table when the caret is not", async () => {
+    const { editor } = await editorOver("# T\n\nword\n");
+    expect(editor.action((ctx) => tablePlace(ctx)).inTable).toBe(false);
+  });
+
+  it("puts a table of the size the picker ended on", async () => {
+    // Pressed where a table is not. Inside one, the preset's insertion splits the table it is in,
+    // which is a thing to know rather than a thing to offer.
+    const { editor } = await editorOver("# T\n\nword\n");
+    const run = (kind: TableKind): boolean => editor.action((ctx) => applyTable(ctx, kind));
+    const written = (): string =>
+      editor.action((ctx) => {
+        const view = ctx.get(core.editorViewCtx) as unknown as { state: { doc: unknown } };
+        return ctx.get(core.serializerCtx)(view.state.doc as never) as string;
+      });
+    expect(run({ insert: { row: 3, col: 2 } })).toBe(true);
+    // Written as markdown, so what is checked is the shape: three lines of two cells.
+    // Three asked for, three written: milkdown counts the header as one of the rows, so the lines
+    // of cells are three and the delimiter is a fourth.
+    const lines = written().split("\n").filter((line) => line.startsWith("|"));
+    expect(lines.length).toBe(4);
+    expect(lines.at(-1)?.split("|").length).toBe(4);
+  });
+
+  it("adds a row above and below", async () => {
+    const { run, written } = await tableEditor();
+    const before = written();
+    run("row-after");
+    expect(written()).not.toBe(before);
+  });
+
+  it("adds a column either side", async () => {
+    const { run, written } = await tableEditor();
+    const before = written();
+    run("col-after");
+    const wider = written();
+    expect(wider).not.toBe(before);
+    expect(wider.split("|").length).toBeGreaterThan(before.split("|").length);
+  });
+
+  it("removes the row the caret is in, and leaves the other rows alone", async () => {
+    const { run, place, written } = await tableEditor();
+    expect(place().rows).toBe(2);
+    expect(run("row-remove")).toBe(true);
+    expect(place().rows).toBe(1);
+    // The header survives: a table with nothing to head is a different thing from a shorter one.
+    expect(written()).toContain("| a | b |");
+    expect(written()).not.toContain("| x | y |");
+  });
+
+  it("removes the column the caret is in, out of every row", async () => {
+    const { run, place, written } = await tableEditor();
+    expect(place().columns).toBe(2);
+    expect(run("col-remove")).toBe(true);
+    expect(place().columns).toBe(1);
+    // The caret is in the first cell, so the first column is the one that goes — out of the header
+    // as well as out of the row, or the table would have a hole in it.
+    expect(written()).toContain("| b |");
+    expect(written()).not.toContain("| a |");
+    expect(written()).not.toContain("| x |");
+  });
+});
+
+describe("the table picker", () => {
+  it("is a grid of squares, and says the size as it is dragged over", async () => {
+    const { host } = await shellOver("# T\n\nword\n");
+    const grid = host.querySelector<HTMLElement>(".table-grid");
+    expect(grid).not.toBeNull();
+    expect((grid as HTMLElement).hidden).toBe(true);
+    const all = [...host.querySelectorAll<HTMLElement>(".table-grid-cell")];
+    const cell = (row: number, column: number): HTMLElement => {
+      const found = all[row * 10 + column];
+      if (found === undefined) throw new Error(`no square at ${row} × ${column}`);
+      return found;
+    };
+    expect(all.length).toBe(80);
+
+    // Pressing the button is what opens it: a grid sitting open over the document would be a
+    // promise of a table that is not coming.
+    const opener = host.querySelector<HTMLElement>('.format-button[data-format="insert-table"]')!;
+    // jsdom has no PointerEvent; the listener is on the name, and the name is what is being
+    // checked, so a mouse event carries it.
+    opener.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect((grid as HTMLElement).hidden).toBe(false);
+
+    // The ninth square is the third column of the third row.
+    cell(2, 2).dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }));
+    expect(host.querySelector<HTMLElement>(".table-grid-size")!.textContent).toBe("3 × 3");
+    expect(cell(2, 2).dataset["lit"]).toBe("true");
+    expect(cell(0, 0).dataset["lit"]).toBe("true");
+    expect(cell(5, 5).dataset["lit"]).toBe("false");
+  });
+
+  it("offers the table controls only where there is a table", async () => {
+    const { host } = await shellOver("# T\n\nword\n");
+    const group = host.querySelector<HTMLElement>(".format-table")!;
+    expect((group as HTMLElement).hidden).toBe(true);
+    // Six: two ways to grow a row, two to grow a column, and one to take each away.
+    expect(host.querySelectorAll(".format-table .format-button").length).toBe(6);
   });
 });

@@ -106,6 +106,54 @@ export const ICONS = {
     ["circle", { cx: "15.5", cy: "8.5", r: "3.5" }],
     ["path", { d: "M11 13l2-2" }],
   ],
+  /**
+   * A table, drawn as four cells: the borrowed table has none, and a table is the one mark here
+   * that has to be recognisable at a glance because it opens a picker rather than acting.
+   */
+  table: [
+    ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "1" }],
+    ["path", { d: "M3 10h18" }],
+    ["path", { d: "M3 14h18" }],
+    ["path", { d: "M9 4v16" }],
+    ["path", { d: "M15 4v16" }],
+  ],
+  /** A row added below: the table with a line under it and the arrow going down. */
+  "row-after": [
+    ["path", { d: "M3 5h18" }],
+    ["path", { d: "M3 11h18" }],
+    ["path", { d: "M12 14v7" }],
+    ["path", { d: "m9 18 3 3 3-3" }],
+  ],
+  "row-before": [
+    ["path", { d: "M12 3v7" }],
+    ["path", { d: "m9 7 3-3 3 3" }],
+    ["path", { d: "M3 13h18" }],
+    ["path", { d: "M3 19h18" }],
+  ],
+  "col-after": [
+    ["path", { d: "M5 3v18" }],
+    ["path", { d: "M11 3v18" }],
+    ["path", { d: "M14 12h7" }],
+    ["path", { d: "m18 9 3 3-3 3" }],
+  ],
+  "col-before": [
+    ["path", { d: "M13 3v18" }],
+    ["path", { d: "M19 3v18" }],
+    ["path", { d: "M3 12h7" }],
+    ["path", { d: "m6 9-3 3 3 3" }],
+  ],
+  "row-remove": [
+    ["path", { d: "M3 5h18" }],
+    ["path", { d: "M3 11h18" }],
+    ["path", { d: "m9 15 6 6" }],
+    ["path", { d: "m15 15-6 6" }],
+  ],
+  "col-remove": [
+    ["path", { d: "M5 3v18" }],
+    ["path", { d: "M11 3v18" }],
+    ["path", { d: "m15 15 6 6" }],
+    ["path", { d: "m21 15-6 6" }],
+  ],
   /** A horizontal rule, which is what the control puts in. */
   minus: [["path", { d: "M3 12h18" }]],
   /**

@@ -11,6 +11,11 @@ import { chooseCandidate, candidatesFor } from "../config/choice.js";
 import type { Fault } from "../config/faults.js";
 import { drawChooser } from "./chooser.js";
 import type { FormatKind } from "../editor/format.js";
+import type { TableKind } from "../editor/table-edit.js";
+
+/** How big the picker grid is: enough to reach for, small enough to be a grid. */
+const PICKER_ROWS = 8;
+const PICKER_COLUMNS = 10;
 import { drawIcon, type IconName } from "./icons.js";
 import { Card } from "../mount/card.js";
 import { Mounter, type ObserverFactory } from "../mount/mounter.js";
@@ -225,6 +230,100 @@ export class Shell {
    * while the document is being written: offered over a document being read it would be a promise
    * to change something on show.
    */
+  /**
+   * The control that puts a table in, and the grid you drag across to say how big.
+   *
+   * Word's picker, because it is the one that teaches itself: pressing the button and dragging over
+   * squares that light up says "three by four" without a word, and the number is shown beside it
+   * for the moment a drag is not enough. Released over a square, the table is put in.
+   */
+  private buildTablePicker(bar: HTMLElement): void {
+    const holder = el(bar, "div", "format-table-picker");
+    const button = el(holder, "button", "format-button") as HTMLButtonElement;
+    button.type = "button";
+    button.dataset["format"] = "insert-table";
+    button.setAttribute("data-active", "false");
+    name(button, "Insert a table");
+    drawIcon(button, "table");
+
+    const grid = el(holder, "div", "table-grid");
+    grid.hidden = true;
+    const sized = el(grid, "div", "table-grid-size");
+    const cells: HTMLElement[] = [];
+    for (let row = 0; row < PICKER_ROWS; row += 1) {
+      for (let column = 0; column < PICKER_COLUMNS; column += 1) {
+        const cell = el(grid, "button", "table-grid-cell") as HTMLButtonElement;
+        cell.type = "button";
+        cell.dataset["row"] = String(row);
+        cell.dataset["column"] = String(column);
+        // A square is pointed at, not clicked: pressing on it is how the drag ends.
+        cell.addEventListener("pointerenter", () => this.lightPicker(cells, row, column, sized));
+        cell.addEventListener("pointerdown", () => this.insertTable(row + 1, column + 1));
+        cells.push(cell);
+      }
+    }
+
+    button.addEventListener("pointerdown", () => {
+      grid.hidden = false;
+    });
+    // Away from the picker, it goes: a grid left open over the document would be a promise of a
+    // table that is not coming.
+    globalThis.document.addEventListener("pointerdown", (event) => {
+      if (holder.contains(event.target as Node)) return;
+      grid.hidden = true;
+    });
+  }
+
+  private lightPicker(cells: HTMLElement[], row: number, column: number, sized: HTMLElement): void {
+    for (const cell of cells) {
+      const lit = Number(cell.dataset["row"]) <= row && Number(cell.dataset["column"]) <= column;
+      cell.dataset["lit"] = lit ? "true" : "false";
+    }
+    sized.textContent = `${row + 1} × ${column + 1}`;
+  }
+
+  private insertTable(rows: number, columns: number): void {
+    this.editor?.table({ insert: { row: rows, col: columns } });
+    (this.elements["format-bar"]?.querySelectorAll<HTMLElement>(".table-grid-cell") ?? []).forEach(
+      (cell) => {
+        cell.dataset["lit"] = "false";
+      },
+    );
+    const grid = this.elements["format-bar"]?.querySelector<HTMLElement>(".table-grid");
+    if (grid) grid.hidden = true;
+    this.refreshFormat();
+  }
+
+  /**
+   * What can be done with the table under the caret.
+   *
+   * Drawn and hidden rather than built when needed: these controls belong to a table, and a strip
+   * that grew and shrank as the caret moved through a document would move the things under the
+   * person's hand with it.
+   */
+  private buildTableControls(bar: HTMLElement): void {
+    const group = el(bar, "div", "format-table");
+    group.hidden = true;
+    this.elements["format-table"] = group;
+    const press = (role: string, label: string, icon: IconName, kind: TableKind): void => {
+      const control = el(group, "button", "format-button") as HTMLButtonElement;
+      control.type = "button";
+      control.dataset["format"] = role;
+      name(control, label);
+      drawIcon(control, icon);
+      control.addEventListener("click", () => {
+        this.editor?.table(kind);
+        this.refreshFormat();
+      });
+    };
+    press("row-before", "Add a row above", "row-before", "row-before");
+    press("row-after", "Add a row below", "row-after", "row-after");
+    press("col-before", "Add a column to the left", "col-before", "col-before");
+    press("col-after", "Add a column to the right", "col-after", "col-after");
+    press("row-remove", "Remove this row", "row-remove", "row-remove");
+    press("col-remove", "Remove this column", "col-remove", "col-remove");
+  }
+
   private refreshFormat(): void {
     const bar = this.elements["format-bar"];
     const state = this.editor?.formatState();
@@ -281,6 +380,8 @@ export class Shell {
     press("quote", "Quote", "quote", (host) => drawIcon(host, "quote"));
     press("link", "Link", "link", (host) => drawIcon(host, "link"));
     press("rule", "Rule", "rule", (host) => drawIcon(host, "minus"));
+    this.buildTablePicker(bar);
+    this.buildTableControls(bar);
 
     // A heading is a level, so it is a picker and not a toggle: which level a heading is at is
     // something to be told, and a button cannot say it.
