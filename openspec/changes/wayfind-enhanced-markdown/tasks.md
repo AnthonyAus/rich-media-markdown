@@ -313,6 +313,12 @@ one ticket per session, research tickets excepted.
        silently shows a stale document is worse than one that says it changed, and
        discarding work to satisfy a checkout is the one outcome T04 exists to prevent.
 
+    **Refined, 2026-12-22.** The **Space** is what `rich-media markdown mcp` is started
+    at — a directory such as `assets/knowledge` — and it manages every directory nested
+    inside it and none above. Documents are reached through the **Storage** interface
+    rather than the filesystem directly, so a git or http mount can stand behind it in a
+    later phase.
+
     **Handed on.** T10 the shell, which now has a bounded Space to lay out; T11 the
     save path, whose staleness rule this confirmed from the other side.
 
@@ -377,7 +383,7 @@ one ticket per session, research tickets excepted.
     looks like; and whether toggling feels like viewing or like editing, given it
     writes to the file. Link the prototype as an asset from this task.
 
-- [ ] 1.9 **T09 — What does the Workspace Server expose, and how do both roles share one codebase?** _(claimed)_
+- [x] 1.9 **T09 — What does the Workspace Server expose, and how do both roles share one codebase?**
   - Type: grilling (HITL). Blocked by: nothing.
   - From the person, 2026-12-22: the server runs as `rich-media {markdown|dashboard}
     mcp`, and an event may put a prompt in the harness's composer — never send a turn on
@@ -393,6 +399,41 @@ one ticket per session, research tickets excepted.
     nowhere to mount; how config and Codeblock Preferences are shared between the
     two roles without two opinions; the process and packaging shape; and what a
     host must declare for us to be mountable at all.
+
+    **Decision.** Resolved 2026-12-22. The ticket's own premise was corrected first:
+    there is no guest mode. Mounted in a harness this application is a **View** to that
+    harness and a **Nested Host** to the codeblock apps it frames, and both hold at once
+    — the specification allows an app to embed further cross-origin frames through the
+    origins it declares (`apps.mdx:2042`).
+
+    1. **The tool surface is list-documents and read-one, both through the Storage
+       interface.** Search stays with the tools and skills that already exist on that
+       storage, so this server does not become a second way to do something already done.
+    2. **A markdown reference is mounted two ways by one rule.** A tool takes a relative
+       reference, and following a link inside a rendered document does the same thing:
+       resolve it inside the **Space** under T06's containment check, and select
+       `index.md` when the reference is a directory. A chat host can be pointed at a
+       document by path, and a document can point at another.
+    3. **One renderer, one codebase, and the codeblock-app layer present everywhere.**
+       The only per-deployment difference is which origins this application may frame.
+       Where a harness is stricter than the specification requires, a codeblock degrades
+       to its source rather than failing — lawful nesting is the default, not a promise.
+    4. **Configuration is read once.** The same Space-level configuration and the same
+       Codeblock Preferences in either frame; the preferences are inert while apps cannot
+       mount, but the language still decides highlighting and which blocks would be apps.
+    5. **We hold ourselves to the rules we enforce.** Our resource is a `ui://` URI
+       served with the profile mime type, we declare `_meta.ui` on a tool, and we declare
+       the origins our nested frames may come from — a resource declaring none is given
+       `frame-src 'none'` and could frame nothing. We accept the restrictive defaults we
+       would impose on others.
+    6. **The dashboard variant shares the tool surface** and has its own UI resource,
+       since both variants show documents from one **Space**. Its fence relates only to
+       the apps it lists and to inline references to markdown or SVG inside the **Space**;
+       T17 still decides what its layout means.
+
+    **Handed on.** T12 must say what an app author implements — `oncalltool` for every
+    mapped tool — and how the **Storage** interface is specified; T17 the dashboard's
+    layout.
 
 - [ ] 1.10 **T10 — What is the app shell?**
   - Type: grilling (HITL). Blocked by: T06.

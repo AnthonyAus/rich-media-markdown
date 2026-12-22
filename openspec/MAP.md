@@ -44,6 +44,17 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
   `tools/call` on the receiving app's registered tool, with event ids mapped to tools
   in the configuration, per document.
 - An event may put a prompt in the harness's composer. It never sends a turn.
+- There is **no guest mode**. Mounted in a harness this application is a **View** to
+  that harness and a **Nested Host** to the codeblock apps it frames, and both hold at
+  once: the specification allows an app to embed further cross-origin frames through
+  the origins it declares. Where a harness is stricter than the specification
+  requires, a codeblock degrades to its source.
+- Documents are reached through a **Storage** interface, mapped to the filesystem at
+  first. Git, GitHub and http(s) mounts are later phases. Search uses the tools and
+  skills that already exist on that storage rather than a tool of our own.
+- `rich-media markdown mcp` is started at a directory such as `assets/knowledge` and
+  manages every directory nested inside it and none above. A relative reference
+  resolves inside that Space; a directory selects `index.md`.
 
 ## Decisions so far
 
@@ -139,6 +150,9 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
 - How this thing is installed and shipped once two roles share one codebase.
 - What "done" means for testing: which behaviours are pinned by tests and which
   are judged by hand.
+- What a **Storage** mount other than the filesystem owes us: whether containment,
+  watching and the write path mean the same thing against a git host or an http origin,
+  and what a document that exists only in a mount does to T04's read-check-write rule.
 - What "remembered" consent per server means over time: whether it survives a
   changed server command, a changed configuration, or a document from elsewhere, and
   whether a person can revoke it. T07 settled that it is asked once; not for how long.

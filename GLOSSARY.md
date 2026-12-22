@@ -41,6 +41,18 @@ The part of a **Codeblock**'s info string after its language — where a **Codeb
 Preference** is written. An editor that reads only the language loses it.
 _Avoid_: attributes, options, flags
 
+## Storage
+
+**Storage**
+The one interface this application reaches a **Document** through, so that where a
+**Document** lives is a detail rather than a premise.
+_Avoid_: workspace, backend, store
+
+**Mount**
+What stands behind the **Storage** interface: the filesystem at first, a git host or an
+http origin in a later phase.
+_Avoid_: provider, driver, adapter
+
 ## The bus
 
 **Event Bus**
