@@ -1,16 +1,19 @@
 # Rich-media markdown
 
-An MCP application over a **Space**: a directory of markdown documents served read-only to a
-chat host, with **codeblock apps** mounted inside its fenced code blocks.
+An MCP application over a **Space**: a directory of markdown documents served to a chat host,
+with **codeblock apps** mounted inside its fenced code blocks. A host reads; the interface edits.
 
 The directory you name is the Space. Everything nested inside it is managed; nothing above it
 is, and a reference that leaves it is refused rather than followed.
 
-**Status: the server and the interface are both wired; mounting is not.** A host can list the
-Space's documents, read one, and load the interface — a real document served as an MCP App
-resource, talking to the host over the bridge. What is *not* built is mounting: fenced code
-blocks show their source and say when nothing is mapped to them, but the apps that would
-replace them are not hosted yet. See [What is not built yet](#what-is-not-built-yet).
+**Status: built and wired end to end.** A host can list the Space's documents, read one, resolve
+a reference, load the interface, and **mount a codeblock app** — an app served from a second origin
+with its own CSP, framed inside the document, granting nothing that outlives its card. Editing is
+built too: the interface opens documents in an editor, saves them explicitly, and refuses a save
+when the file has moved underneath. The server publishes how to use it over the **Skills
+extension**, so nothing has to be installed beside it.
+
+What is *not* built is listed under [What is deliberately not built](#what-is-deliberately-not-built).
 
 ## Requirements
 
@@ -22,7 +25,7 @@ replace them are not hosted yet. See [What is not built yet](#what-is-not-built-
 
 ```sh
 npm ci          # install dependencies
-npm run build   # compile src/ to dist/
+npm run build   # compile src/, then inline the interface
 ```
 
 `dist/` is gitignored. The build is two steps: `tsc` compiles `src/` to `dist/`, and then
@@ -63,15 +66,23 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
 
 ## Tools
 
-Three tools, all read-only, plus one resource. There is no write tool and no search tool, on purpose: search stays with
-the tools and skills that already exist over this storage, and a write path is not exposed to a
-chat host at all.
+Five tools, plus the interface, three prompts and the skill. There is **no write tool and no
+search tool**, on purpose: search stays with the tools and skills that already exist over this
+storage, and a chat host does not write into a Space. Writing happens in the interface, where a
+person can see the document and press Save.
 
 | Tool | Arguments | What it does |
 |---|---|---|
 | `list_documents` | `directory?` (relative; `"."` is the root) | Lists a directory. Directories come first. |
 | `read_document` | `path` (required) | Reads one document; returns its text, size and mtime. |
 | `resolve_reference` | `reference` (required), `from?` | Resolves a relative markdown reference. A directory selects `index.md`. |
+| `mount_codeblock_app` | `language` (required), `meta?`, `uri?` | Serves a codeblock's app and returns `{url, grant, policy, bytes}`. |
+| `unmount_codeblock_app` | `grant` (required) | Spends a grant, so nothing it served resolves afterwards. |
+
+The three document tools came first and the two mount tools were **added later by decision, not by
+drift**: how a mount URL reaches a frame was never settled, and a tool was the answer. That amends
+the document surface's original scope, which was list and read and nothing more — mounting is a
+capability documents never had, and a tool count was never a reason to avoid one.
 
 A markdown reference resolves **two ways by one rule** — a tool takes a relative reference, and
 following a link inside a rendered document does the same thing. Both go through the Space's
@@ -85,19 +96,28 @@ renders applications can render them.
 | Resource | MIME type |
 |---|---|
 | `ui://rich-media-markdown/viewer.html` | `text/html;profile=mcp-app` |
+| `skill://rich-media-markdown/SKILL.md` | `text/markdown` |
+| `skill://rich-media-markdown/references/troubleshooting.md` | `text/markdown` |
+
+Three prompts sit beside them: `how_do_i_use_this`, `how_do_i_map_an_app` and
+`why_is_my_codeblock_showing_its_source`.
 
 It is one self-contained document: the shell's code is bundled **inside** it rather than
 fetched beside it, because a host puts the resource in an iframe and there is no second
-request for it to make. `npm run build` produces it (`dist/ui/viewer.html`, about 11 KB);
+request for it to make. `npm run build` produces it (`dist/ui/viewer.html`, about 19 KB);
 the server refuses to serve the unbundled template rather than put an empty page on screen.
 
 Inside the iframe the interface is an **MCP client**: it handshakes with `initialize`, sends
 `ui/notifications/initialized` — a host must not send anything before that — and then asks
 for documents through `tools/call`. It holds no copy of the Space.
 
-No `ui.csp` is declared, which is the strictest answer available: with no `frameDomains` a
-host must apply `frame-src 'none'`, and we have no nested frames yet. Declaring origins we
-do not use would be granting ourselves permission we cannot justify.
+**The viewer resource declares no `ui.csp`.** That is unchanged since before mounting existed, but
+the reason below it is no longer true and is worth stating plainly rather than quietly reusing:
+the document *does* open nested frames now, on the previews origin, whose own responses carry a
+composed CSP. What has never been settled is what the **viewer's** `frameDomains` should say, and
+a spec that never mentions `frameDomains` is a gap rather than a decision — a host that applies
+`frame-src 'none'` because nothing was declared would refuse to frame a mounted app. Declaring an
+origin we have not thought through is not the answer either; this is recorded as open.
 
 ## Configuration
 
@@ -150,40 +170,41 @@ The paths matter more than the flags: `dist/cli.js` must exist, so **build first
 whatever directory holds your markdown and optional `markdown-mcp.json`. Quote both paths if they
 contain spaces — this repository's own path does.
 
-### The skill, and a FreeHand bug worth knowing about
+### The skill, and the FreeHand bug it used to hit
 
 FreeHand requires a grant before it will load a skill, and it is right to:
 
 ```sh
-freehand mcp trust-skills markdown-mcp          # withdraw with --revoke
+freehand mcp trust-skills markdown-mcp           # withdraw with --revoke
 freehand mcp skill-load markdown-mcp skill://rich-media-markdown/SKILL.md
 ```
 
-**`skill-load` is currently broken against any conforming server, including this one.** It reports
-`the manifest is for None, not skill://rich-media-markdown/SKILL.md`. The extension specifies that
-`skills/get` returns *"a skill entry under `result.skill`"*, and that is what we return — but
-FreeHand's loader reads `uri` from the envelope rather than from inside it, so it never finds the
-URI. Its own tests pass because their fake server returns the entry bare, which hides it.
+That second command **used to fail** against this server with `the manifest is for None`. The
+extension specifies that `skills/get` carries its entry under `result.skill`; FreeHand's loader read
+`uri` off the envelope instead, so it refused a skill the server had served correctly. It is fixed
+in FreeHand (`fix-skills-get-envelope`, merged) along with the fixtures that hid it — both fake
+servers there returned the entry bare, which is not the shape the extension defines.
 
-Until that is fixed, **`mcp skills` and `mcp tools` work and `skill-load` does not.** The tools are
-what this server is for; the skill is guidance for a host that reads it.
+## What is deliberately not built
 
-## What is not built yet
+Every item here is a decision rather than unfinished work — the build is complete, and these are
+the things that were left out on purpose:
 
-The honest state of the fence:
+- **Writing documents from a chat host.** The interface writes, in edit mode, with a person
+  watching. A host does not write into a Space.
+- **A line-by-line merge of a document that has moved underneath.** A moved file offers a
+  **whole-file** choice of yours or theirs; a merge of two texts nobody has composed together was
+  out of scope for v1.
+- **Writing a codeblock's choice back into the file.** A choice belongs to the card it was made on:
+  it is not persisted into the info string and it does not mark the document changed. Reopening a
+  document starts from the configuration's default.
+- **The preview drawer, theming, narrow layouts and accessibility work.** Later phases.
+- **Two questions are still open, and both are additive:** what a dashboard codeblock does, and
+  what the comment mini-chat does. They block nothing.
 
-- **A fenced code block shows its source, and names the problem when nothing is mapped to its
-  language.** It does not mount an app. Hosting is `add-codeblock-apps`, unbuilt.
-- **The interface renders with the plain renderer.** The editor arrives with source editing;
-  bundling a browser editor into the first servable interface would have meant two changes
-  landing together instead of one.
-- **No previews origin.** Mounted apps would run in a second origin with a strict CSP; that
-  arrives with hosting.
-- **Re-rendering on change.** Documents can be watched; cards re-rendering live as the source
-  changes is the event bus, unbuilt.
-
-Two decisions are still open and both are additive: what a dashboard codeblock does, and what
-the comment mini-chat does.
+Also undecided, and written down rather than guessed at: what a non-filesystem **Storage** mount
+owes us; what `oncalltool` obliges an author of a mapped tool to do; and what a consent that lasts
+longer than one session means.
 
 ### The guidance
 
@@ -207,7 +228,7 @@ skills. They are cut from the same text, so they cannot contradict it.
 ## Test
 
 ```sh
-npm test              # 138 tests
+npm test              # 316 tests in 37 files
 npm run typecheck     # typecheck src and test together
 ```
 
@@ -226,8 +247,14 @@ removes it afterwards.
 | `src/edit/` | The write path: when a save happens and what it costs |
 | `src/editor/` | Milkdown with our own code block |
 | `src/shell/` | The interface: tree, URL, history, command bar, document view |
-| `src/server/` | The MCP server and the resource it serves |
+| `src/client/` | The MCP client side: servers we connect to, kept open once needed |
+| `src/preview/` | The previews origin: a second listener, a composed CSP, a grant per mount |
+| `src/mount/` | Cards, the mounter, the loader, and the faults a card names |
+| `src/bus/` | The event bus: what a change is, and who is told |
+| `src/skill/` | The guidance, as the files a skill is made of |
+| `src/server/` | The MCP server, the resource it serves, and the Skills extension |
 | `src/ui/` | The View: the host bridge and the entry a host loads |
+| `scripts/` | `build-ui.mjs`, which bundles the View into the HTML |
 
 `GLOSSARY.md` defines the vocabulary — **Space**, **View**, **Nested Host**, **Storage**,
 **Mount**, **Edit Mode** — and the words here mean what it says.
