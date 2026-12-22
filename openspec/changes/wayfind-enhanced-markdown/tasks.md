@@ -377,7 +377,7 @@ one ticket per session, research tickets excepted.
     looks like; and whether toggling feels like viewing or like editing, given it
     writes to the file. Link the prototype as an asset from this task.
 
-- [ ] 1.9 **T09 — What does the Workspace Server expose, and how do both roles share one codebase?**
+- [ ] 1.9 **T09 — What does the Workspace Server expose, and how do both roles share one codebase?** _(claimed)_
   - Type: grilling (HITL). Blocked by: nothing.
   - From the person, 2026-12-22: the server runs as `rich-media {markdown|dashboard}
     mcp`, and in the Guest role an event may put a prompt in the harness's composer —
