@@ -501,7 +501,7 @@ one ticket per session, research tickets excepted.
     capabilities and which are updates; and the task granularity
     `openspec-apply-change` expects. Stop at the cut — writing the proposals is
     the work after this map, not a ticket on it.
-- [ ] 1.13 **T13 — Is the `app=` attribute inert to the renderers people actually use?**
+- [x] 1.13 **T13 — Is the `app=` attribute inert to the renderers people actually use?**
   - Type: research (AFK). Blocked by: nothing. Feeds T07 and T12.
   - T04 settled the encoding on the strength that a renderer which does not
     understand it still reads the block as plain content. Verify that rather than
@@ -514,6 +514,33 @@ one ticket per session, research tickets excepted.
     attribute, an indented block inside a list, a block inside an HTML block, and
     CRLF files. Findings land on a throwaway `research/app-attribute-inertness`
     branch, never merged; this task keeps a pointer to them.
+
+    **Decision.** Resolved 2026-12-22. **Inert**, on evidence rather than assumption.
+
+    1. **The encoding costs nothing.** marked, markdown-it, commonmark.js and
+       cmarkgfm — the Python binding to cmark-gfm, which is what GitHub renders with —
+       all produced `class="language-d2"` and discarded the rest of the info string.
+       The control fence `d2 foo bar` behaved identically, so this is not tolerance of
+       one attribute but the general behaviour of ignoring everything after the
+       language. T04's encoding stands.
+    2. **Our parser tolerates every shape the ticket listed.** Four-tick fences wrapping
+       triple ticks, an info string already carrying another attribute, a fence indented
+       inside a list item, a fence inside an HTML block, a fence inside a blockquote, and
+       CRLF files all parsed with the language intact.
+    3. **One obligation falls out, and it is not about rendering.** The reference
+       implementation normalises CRLF on the way out, which says nothing about the way
+       back in: T04 preserves every other byte, so the write path has to be
+       byte-faithful about line endings and trailing newlines. T11's write path carries
+       that.
+
+    **Not established.** VS Code's preview and Pandoc were not tested — neither is
+    installed here, and Pandoc's habit of turning info-string words into classes would
+    be inert too, but that is reasoning rather than evidence. Only HTML output was
+    compared; a renderer exposing the info string to plugins could act on it, though
+    none tested surfaces it.
+
+    Findings are on the unmerged branch `research/info-string-inertness`
+    (`docs/research/info-string-inertness.md`).
 - [x] 1.14 **T14 — What does a mounted app receive as its input?**
   - Type: grilling (HITL). Blocked by: nothing. Feeds T05, T07 and T08.
   - A codeblock has no tool call behind it, but the specification wants a
