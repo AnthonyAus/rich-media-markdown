@@ -105,7 +105,11 @@
         box-shadow: inset 0 0 0 1px rgb(255 255 255 / 75%);
       }
       .command-bar[data-mode="edit"] .format-heading { background: #fff; color: #600; border: 1px solid #fff; }
-      .command-bar > button[hidden] { display: none; }
+      /* An author `display` beats the stylesheet's own `[hidden] { display: none }`, so anything
+         given a display of its own has to say so here as well. Without this the palette stayed on
+         screen in the View, measured 31 pixels tall with `hidden` true — measured, not assumed. */
+      .command-bar > button[hidden],
+      .format-bar[hidden] { display: none; }
       /* A table without this is a wall of words: the rule is what makes it read as a table
          rather than as lines that happen to line up. */
       .document-view table { border-collapse: collapse; margin: .6rem 0; max-inline-size: 100%; }
