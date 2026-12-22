@@ -13,6 +13,17 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**A fingerprint does not survive being invented twice.** Testing `save_document` by computing the
+version from Python (`os.path.getmtime() * 1000`) refused saves that should have succeeded: float
+seconds multiplied by a thousand do not reproduce Node's `mtimeMs` bit for bit, and
+`sameFingerprint` compares exactly. Using the fingerprint **the server itself served** in
+`read_document`'s `structuredContent` saves correctly, every time.
+
+That is the shape of the View, so the product is right — but it is worth writing down, because a
+staleness check that refuses spuriously is worse than no check: it teaches a person to press
+"keep mine" without reading it. A fingerprint has to travel intact from the thing that produced it.
+
+
 **A card said `view could not start: TypeError` in FreeHand, and it was our bug.** The View sent
 MCP's `initialize` as the first half of its handshake. The MCP Apps specification names it
 **`ui/initialize`** — a View-to-Host message answered with what the *host* can do — and a host

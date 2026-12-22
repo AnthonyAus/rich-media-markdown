@@ -66,10 +66,17 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
 
 ## Tools
 
-Five tools, plus the interface, three prompts and the skill. There is **no write tool and no
-search tool**, on purpose: search stays with the tools and skills that already exist over this
-storage, and a chat host does not write into a Space. Writing happens in the interface, where a
-person can see the document and press Save.
+Six tools, plus the interface, three prompts and the skill. **Editing is live**: the interface
+opens a document in an editor and writes it through `save_document`, which refuses when the file
+has moved underneath and offers both versions rather than overwriting either.
+
+There is still **no search tool**, and nothing removes a document. The write tool is a change of
+kind, and it amends the decision that a chat host does not write into a Space: the interface writes,
+through the same checked path a person's own editor would take.
+
+The editor is **the document's own text in a field**, deliberately. A rich editor keeps its own
+model of the document and writes back what it can serialise, which re-flows the file; the text in a
+field is the text in the file, so what a person reads is what gets written and nothing else moves.
 
 | Tool | Arguments | What it does |
 |---|---|---|
