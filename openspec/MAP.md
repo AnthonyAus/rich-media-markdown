@@ -55,6 +55,9 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
 - `rich-media markdown mcp` is started at a directory such as `assets/knowledge` and
   manages every directory nested inside it and none above. A relative reference
   resolves inside that Space; a directory selects `index.md`.
+- **Writing preserves every other byte.** T13 found the reference parser normalises
+  CRLF on the way out; the write path must not, because a document we have re-flowed
+  has been changed however carefully its fence was parsed.
 
 ## Decisions so far
 
@@ -121,6 +124,10 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
   recognised by the fingerprint T04 captures; a file that has moved offers a whole-file
   take-mine-or-theirs choice reviewed before the write; undo is the editor's session
   history; and writes go through Storage, which says whether a mount may be written.
+- [Is the `app=` attribute inert to the renderers people actually use?](changes/wayfind-enhanced-markdown/tasks.md):
+  inert on evidence — marked, markdown-it, commonmark.js and cmarkgfm, GitHub's own
+  parser, all discard everything after the language token, and a control attribute
+  behaves the same. The obligation it leaves is byte fidelity on the way back.
 - [What does the Workspace Server expose, and how do both roles share one codebase?](changes/wayfind-enhanced-markdown/tasks.md):
   list-documents and read-one through Storage, search left to the tools that already
   exist; a markdown reference mounted by tool or by link under one rule, a directory
