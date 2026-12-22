@@ -1,0 +1,88 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Space } from "../src/space/space.js";
+import { FilesystemStorage } from "../src/storage/filesystem.js";
+import { createServer } from "../src/server/tools.js";
+
+let outside: string;
+let root: string;
+let client: Client;
+
+beforeEach(async () => {
+  outside = realpathSync(mkdtempSync(path.join(tmpdir(), "server-test-")));
+  root = path.join(outside, "space");
+  mkdirSync(path.join(root, "notes"), { recursive: true });
+  writeFileSync(path.join(root, "index.md"), "# Root\n");
+  writeFileSync(path.join(root, "notes", "index.md"), "# Notes\n");
+  writeFileSync(path.join(root, "notes", "other.md"), "one\r\ntwo\r\n");
+
+  const space = new Space({ root });
+  const server = createServer({ space, storage: new FilesystemStorage(space) });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: "test", version: "0.0.0" });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+});
+
+afterEach(async () => {
+  await client?.close();
+  rmSync(outside, { recursive: true, force: true });
+});
+
+const names = (tools: { name: string }[]) => tools.map((tool) => tool.name).sort();
+
+describe("the server's tool surface", () => {
+  it("exposes listing, reading and resolving, and nothing else", async () => {
+    const { tools } = await client.listTools();
+    expect(names(tools)).toEqual(["list_documents", "read_document", "resolve_reference"]);
+  });
+
+  it("exposes no write tool and no search tool", async () => {
+    const { tools } = await client.listTools();
+    expect(names(tools).filter((name) => /write|edit|save|delete|search|find|grep/i.test(name))).toEqual([]);
+  });
+
+  it("lists documents through the Storage", async () => {
+    const result = await client.callTool({ name: "list_documents", arguments: {} });
+    const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
+    expect(text).toContain("[doc] index.md");
+    expect(text).toContain("[dir] notes");
+  });
+
+  it("reads a document byte for byte", async () => {
+    const result = await client.callTool({ name: "read_document", arguments: { path: "notes/other.md" } });
+    const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
+    expect(text).toBe("one\r\ntwo\r\n");
+    const structured = result.structuredContent as { size: number };
+    expect(structured?.size).toBe(10);
+  });
+
+  it("resolves a reference, selecting index.md for a directory", async () => {
+    const result = await client.callTool({ name: "resolve_reference", arguments: { reference: "notes" } });
+    const structured = result.structuredContent as { path: string };
+    expect(structured?.path).toBe(path.join("notes", "index.md"));
+  });
+
+  it("refuses a reference that leaves the Space, and says why", async () => {
+    const result = await client.callTool({
+      name: "resolve_reference",
+      arguments: { reference: "../../etc/passwd" },
+    });
+    expect(result.isError).toBe(true);
+    const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
+    expect(text).toMatch(/is outside/);
+  });
+
+  it("refuses a path outside the Space when reading, and says why", async () => {
+    const result = await client.callTool({
+      name: "read_document",
+      arguments: { path: path.join(outside, "elsewhere.md") },
+    });
+    expect(result.isError).toBe(true);
+    const text = (result.content as { type: string; text: string }[])[0]?.text ?? "";
+    expect(text).toMatch(/is outside/);
+  });
+});
