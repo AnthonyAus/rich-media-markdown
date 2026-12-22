@@ -124,6 +124,11 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
   recognised by the fingerprint T04 captures; a file that has moved offers a whole-file
   take-mine-or-theirs choice reviewed before the write; undo is the editor's session
   history; and writes go through Storage, which says whether a mount may be written.
+- [How does the person choose between a codeblock's candidate apps?](changes/wayfind-enhanced-markdown/tasks.md):
+  the control sits in the card's bar beside the language and is there before anything
+  mounts; a pair reads as two words while a list collapses to a dropdown; one candidate
+  carries no control; and toggling marks the document dirty, because it does write to the
+  file. Prototype: `prototype/candidate-chooser.html`.
 - [Is the `app=` attribute inert to the renderers people actually use?](changes/wayfind-enhanced-markdown/tasks.md):
   inert on evidence — marked, markdown-it, commonmark.js and cmarkgfm, GitHub's own
   parser, all discard everything after the language token, and a control attribute

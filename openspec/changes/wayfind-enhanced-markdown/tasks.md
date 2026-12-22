@@ -375,7 +375,7 @@ one ticket per session, research tickets excepted.
     decide eager versus on-scroll mounting, and what the card does to document
     height as apps size themselves.
 
-- [ ] 1.8 **T08 — How does the person choose between a codeblock's candidate apps?** _(claimed)_
+- [x] 1.8 **T08 — How does the person choose between a codeblock's candidate apps?**
   - Type: prototype (HITL). Blocked by: T03, T04.
   - A question of how it looks and behaves, so it is worked as a prototype with
     the person in the loop rather than argued on paper.
@@ -387,6 +387,27 @@ one ticket per session, research tickets excepted.
     list is presented at two candidates versus five; what "no app mapped yet"
     looks like; and whether toggling feels like viewing or like editing, given it
     writes to the file. Link the prototype as an asset from this task.
+
+    **Decision.** Resolved 2026-12-22 from the prototype, which the person saw in Chrome
+    and accepted: `prototype/candidate-chooser.html`.
+
+    1. **The control sits in the card's bar, beside the language, and is present before
+       anything mounts.** A block with two candidates is readable before it is mounted, so
+       the choice is not hidden behind an act.
+    2. **Two candidates show as a segmented pair; more than two collapse to one dropdown.**
+       The break is at three: a pair is two words side by side, a list of five is not.
+    3. **A single candidate carries no control at all** — it simply mounts, since there is
+       nothing to choose and a control with one option is noise.
+    4. **"No app mapped" says so and names the fix**, rather than rendering a card that
+       looks broken. Silence would leave the person thinking the block had failed.
+    5. **Toggling reads as editing, not as viewing.** It marks the document dirty, Save is
+       the person's to press, and closing without saving warns them (T11). That is the
+       honest reading of a control that writes to the file, and pretending otherwise would
+       make the preference a silent change to their document.
+
+    **What the prototype did not settle.** It mounts nothing: the frames stand in for
+    isometric and openflowkit, so a card's height, its loading state and its failures
+    remain T07's and T05's. It shows the write-back but not T04's read-check-write refusal.
 
 - [x] 1.9 **T09 — What does the Workspace Server expose, and how do both roles share one codebase?**
   - Type: grilling (HITL). Blocked by: nothing.
