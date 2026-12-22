@@ -440,7 +440,7 @@ one ticket per session, research tickets excepted.
     mapped tool — and how the **Storage** interface is specified; T17 the dashboard's
     layout.
 
-- [ ] 1.10 **T10 — What is the app shell?** _(claimed)_
+- [x] 1.10 **T10 — What is the app shell?**
   - Type: grilling (HITL). Blocked by: T06.
   - From the person, 2026-12-22: one document, shown either as a viewer or as an
     editor, with the toggle in the command bar. Milkdown supplies both halves.
@@ -452,6 +452,30 @@ one ticket per session, research tickets excepted.
     screens. Settle how much of this is FreeHand's workbench and how much is a
     plain document viewer, since FreeHand's shell is built around a chat session
     and ours is not.
+
+    **Decision.** Resolved 2026-12-22.
+
+    1. **A file tree beside the document, with the document's path in the URL** so it
+       can be linked and bookmarked. T06 made links navigate inside the Space, and T09's
+       mount-a-reference rule has to resolve to something a person can also paste.
+    2. **One document at a time, with back and forward** through the links followed.
+       Tabs would mean several documents held dirty at once, which T11's write path then
+       has to reason about per tab.
+    3. **The command bar holds five things**: the view/edit toggle, the save state, the
+       way into configuration, a table-of-contents popup, and the comment affordance.
+       Search is not among them — T09 left search to the tools and skills that already
+       exist on the Storage.
+    4. **Nothing of FreeHand's workbench is taken.** Its shell is built around a chat
+       session, and every part that survives into a document viewer is a part that has to
+       be unhooked from a conversation. Crepe's editor chrome is the exception, and it
+       arrives with milkdown rather than being chosen here.
+    5. **An empty Space says what it is and how to configure it** — which languages have
+       apps, which servers are reachable — which doubles as the diagnostic T03's
+       load-time reporting promised. No blank page, no sample document.
+    6. **The comment affordance is an icon that changes the cursor to a comment cursor**;
+       clicking, or selecting, an object opens a mini chat focused on those objects, the
+       way open-artifacts works. It is a subsystem rather than a shell detail, so T19
+       asks it.
 
 - [x] 1.11 **T11 — How does source editing write back to the Space?**
   - Type: grilling (HITL). Blocked by: T04, T06.
@@ -751,3 +775,18 @@ one ticket per session, research tickets excepted.
     upstream pull request, or our own node schema in place of the preset's.
 
     failure wordings; T08 the toggle over candidates that may not all be feedable.
+- [ ] 1.19 **T19 — What does the comment mini-chat do, and what can it target?**
+  - Type: grilling (HITL). Blocked by: nothing. Feeds T12.
+  - T10 settled the affordance: an icon that changes the cursor to a comment cursor, and
+    a click or selection opening a mini chat focused on the chosen objects, the way
+    open-artifacts' comments and ask-pane work.
+  - Settle: what an **object** is — a heading, a paragraph, a codeblock, an asset — and
+    whether several may be selected at once; where the mini chat's prompt goes, whether
+    to the harness's composer as T09 settled for events, or to a model of our own;
+    whether a comment is written into the document, kept beside it, or held only for the
+    session; and what happens to a comment whose object has moved or been deleted.
+  - **The constraint to design against:** a host has no guaranteed access into an app —
+    the specification says so twice, which is why apps expose a tool surface instead
+    (`apps.mdx:2042`, `2764`). Targeting an object *inside* a mounted codeblock app is
+    therefore not a DOM question: it works only if that app exposes its elements through
+    its own tools. Targeting the document's own content is ours to do.
