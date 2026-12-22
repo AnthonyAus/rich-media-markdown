@@ -58,6 +58,11 @@ What became of the subject an **EventId** names: it was clicked, its value chang
 or it was selected.
 _Avoid_: type, kind, verb
 
+**Receiving App**
+A mounted **Codeblock App** whose registered tool a **Codeblock**'s configuration maps
+an **EventId** to. More than one may receive the same event.
+_Avoid_: subscriber, listener, sink
+
 ## Roles
 
 **Host**

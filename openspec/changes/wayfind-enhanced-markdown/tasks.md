@@ -502,7 +502,7 @@ one ticket per session, research tickets excepted.
 
     **Handed on.** T05 builds the call and the teardown; T07 the card and its four
 
-- [ ] 1.15 **T15 — How does the Event Bus carry an event from one app to another?** _(claimed)_
+- [x] 1.15 **T15 — How does the Event Bus carry an event from one app to another?**
   - Type: grilling (HITL). Blocked by: nothing. Feeds T09.
   - Settled already: the Host brokers it, so an event becomes a `tools/call` on the
     receiving app's registered tool rather than frames speaking directly — which keeps
@@ -516,6 +516,43 @@ one ticket per session, research tickets excepted.
     the document; how T07's once-per-server consent applies when an event causes a
     call on the person's behalf; and whether an app declares the events it emits,
     which the fog has been waiting on.
+
+    **Decision.** Resolved 2026-12-22.
+
+    1. **An event carries** the **EventId**, the **Event Action**, the subject's current
+       value, the sending app's identity, and a stable identifier for the codeblock the
+       sender lives in. The receiver needs the value or the interaction is pointless, and
+       the codeblock identifier is what tells two charts apart. The document itself never
+       travels.
+    2. **Every mounted app whose registered tool matches the configuration's mapping
+       receives it.** An app that has not registered the tool is simply not a receiver.
+       One form may legitimately feed two charts, and a mapping naming a single receiver
+       would make a second chart impossible without a second event id.
+    3. **Nothing accepted is reported, never swallowed.** The host logs the event and its
+       outcome, and the sender's card says so. An interaction that silently does nothing
+       is the worst outcome available: in a triage session the operator must be able to
+       tell whether the form or the chart is at fault.
+    4. **An event travels only within the document it was raised in.** Routing across
+       documents would make a document's behaviour depend on another being open.
+    5. **No fresh consent.** The click that raised the event is a user action in our own
+       UI, and the receiving app is already mounted and consented for its server — T07's
+       once-per-server rule already covers it.
+    6. **The bus rides the specification's own channels; no message is invented.** The
+       person's instruction was to follow the MCP Apps standard, and the standard has
+       exactly two pieces for this: an app pushes with `ui/update-model-context`, whose
+       parameters carry `structuredContent`, and the host delivers with a `tools/call` to
+       the app's registered tool, having learned those tools by asking with `tools/list`.
+       A prompt turn for the harness rides `ui/message`, per the decision that it goes in
+       the composer and never sends itself.
+    7. **Two consequences of following the standard are accepted rather than worked
+       around.** The specification lets a host deny a context update and *may* dedupe
+       identical ones, so we do not dedupe — two identical selections in a row must both
+       arrive — and it leaves whether the content reaches a model to the host, which
+       standing alone means an event is event-only and reaches no model.
+
+    **Handed on.** T09 faces the same channels in the Guest role, where our own codeblock
+    apps have nowhere to mount and so no bus at all; T12 has to say what an app author
+    must implement, which is `oncalltool` for every tool its mapping names.
 
 - [x] 1.16 **T16 — Does milkdown preserve the document?**
   - Type: research (AFK). Blocked by: nothing. Feeds T12 and T17.

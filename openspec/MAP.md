@@ -96,6 +96,11 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
   only `lang` back, so an `app=` token in the info string is discarded on the way in
   and could not be written back. Raw HTML does survive verbatim, and milkdown's own
   `preserveSource` reuses untouched blocks' text.
+- [How does the Event Bus carry an event from one app to another?](changes/wayfind-enhanced-markdown/tasks.md):
+  the bus rides the specification's own channels rather than inventing a message — an
+  app pushes with `ui/update-model-context`, the host delivers with a `tools/call` to the
+  receiver's registered tool; every matching app receives it, an event stays inside its
+  document, and nothing accepted is reported on the sender's card rather than swallowed.
 - [Where does the Codeblock Preference live now?](changes/wayfind-enhanced-markdown/tasks.md):
   our own `code_block` node schema, composed in place of the preset's, reading and
   writing the info string's `meta` alongside `lang` — so the document stays the record,
@@ -117,8 +122,10 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
 - What an operator can do on the dashboard's canvas once it is focused or expanded —
   moving mounted apps and listed paragraphs around. Q5 settled that the fence and its
   layout are specifiable; the canvas is not yet.
-- What an app declares about the events it emits, and whether that declaration is part
-  of what a candidate names. T15 asks it.
+- What an app must implement to take part in the bus, and whether that is a fact about
+  the app or about the configuration: T15 settled that apps declare nothing and the
+  standard's push channel carries the event, which leaves `oncalltool` for every mapped
+  tool as an authoring obligation nobody has written down yet.
 - Several roots in one Space — `docs/` beside `notes/` — and what a link or a
   relative image means when a document could belong to more than one of them. T06
   chose one root at launch; this is what a second would cost.
