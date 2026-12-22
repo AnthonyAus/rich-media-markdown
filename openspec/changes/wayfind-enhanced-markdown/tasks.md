@@ -502,7 +502,7 @@ one ticket per session, research tickets excepted.
 
     **Handed on.** T05 builds the call and the teardown; T07 the card and its four
 
-- [ ] 1.15 **T15 — How does the Event Bus carry an event from one app to another?**
+- [ ] 1.15 **T15 — How does the Event Bus carry an event from one app to another?** _(claimed)_
   - Type: grilling (HITL). Blocked by: nothing. Feeds T09.
   - Settled already: the Host brokers it, so an event becomes a `tools/call` on the
     receiving app's registered tool rather than frames speaking directly — which keeps
