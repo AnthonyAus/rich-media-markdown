@@ -23,6 +23,11 @@ person's to press. The reversal is coherent rather than partial: a choice that i
 would make "unsaved changes" a promise the save cannot keep — the person would press Save and
 nothing would change. So the dirty marking goes with the write.
 
+**It is one fence, not one language.** Two `d2` blocks in one document choose independently:
+the choice is recorded on the card, so toggling one leaves the other on its own default. A choice
+keyed by language would have made the second block inherit the first's — a side effect nobody
+asked for and nobody would have looked for.
+
 **It also removes a dependency three tasks were waiting on.** The choice was being held pending
 a way to know where a block's source begins in the file; with nothing to write, there is no
 offset needed, and `add-source-editing`'s last task is unaffected.

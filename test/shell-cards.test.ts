@@ -213,8 +213,36 @@ describe("the chooser in a document", () => {
     // A choice is not a change to the document, so the document is not dirty — marking it
     // would be a promise the save cannot keep.
     expect(isDirty()).toBe(false);
-    expect(shell.pendingChoices.get("d2")?.server).toBe("other-app");
+    expect(shell.choicesByCard.find((c) => c.chosen)?.chosen?.server).toBe("other-app");
     expect(FILES_TWO["index.md"]).toContain("app=isometric-diagram");
+  });
+
+  it("leaves a second block of the same language on its own default", async () => {
+    const app = dom.window.document.getElementById("app")!;
+    app.innerHTML = "";
+    const two = new Shell({
+      root: app,
+      list: async () => [{ name: "index.md", relativePath: "index.md", isDirectory: false, isDocument: true }],
+      read: async () =>
+        "# R\n\n```d2 app=isometric-diagram\nA -> B\n```\n\n```d2 app=isometric-diagram\nC -> D\n```\n",
+      render: simpleRenderer,
+      configuration: () => TWO_CANDIDATES,
+      faultsFor: async () => [],
+      hasUnsavedEdits: () => false,
+      setUnsavedEdits: () => {},
+    });
+    await two.start();
+    await two.open("index.md");
+    expect(two.cards2).toHaveLength(2);
+
+    two.cards2[0]!.element.querySelectorAll<HTMLElement>(".chooser-pair button")[1]!.click();
+
+    // The toggle is about one fence: the other is untouched, and nothing else changed.
+    expect(two.cards2[0]!.chosen?.server).toBe("other-app");
+    expect(two.cards2[1]!.chosen).toBeUndefined();
+    expect(two.cards2[1]!.element.querySelector("[data-selected]")?.textContent).toBe(
+      "isometric-diagram",
+    );
   });
 
   it("loads the configuration's default, and moves only that card", async () => {

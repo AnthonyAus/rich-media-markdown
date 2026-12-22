@@ -69,10 +69,13 @@ export class Shell {
     this.mounter = new Mounter({
       observe: this.deps.observe,
       mount: async (card) => {
-        const permitted = await this.consent.mayMount(card.spec.server ?? "");
+        // The card's own choice, if it was toggled; otherwise what the block or the
+        // configuration says. One rule, applied where the mount happens.
+        const spec = card.chosen ?? card.spec;
+        const permitted = await this.consent.mayMount(spec.server ?? "");
         if (permitted !== "granted") {
           card.fail(
-            `Nothing was mounted: ${card.spec.server ?? "that server"} was not permitted to run.`,
+            `Nothing was mounted: ${spec.server ?? "that server"} was not permitted to run.`,
             "Allow it, or read the source below.",
           );
           return;
@@ -81,7 +84,7 @@ export class Shell {
           // No client to the app's own server exists yet, so there is nothing to mount.
           // Saying so is better than a frame that never appears.
           throw new Error(
-            `No app can be mounted yet: nothing here speaks to ${card.spec.server}'s server.`,
+            `No app can be mounted yet: nothing here speaks to ${spec.server}'s server.`,
           );
         }
         await this.deps.mount(card);
@@ -349,16 +352,17 @@ export class Shell {
    */
   private choose(element: HTMLElement, language: string, candidate: Candidate): void {
     element.dataset["chosenServer"] = candidate.server;
-    this.choices.set(language, candidate);
+    // Recorded against the card, not the language: the toggle is about *this* fence, so a
+    // second block in the same language is untouched by it and keeps its own default.
+    const card = this.cards.find((c) => c.element === element);
+    if (card !== undefined) card.chosen = candidate;
     this.updateSaveState();
   }
 
-  /** What has been chosen on the cards since the document was opened, by language. */
-  get pendingChoices(): ReadonlyMap<string, Candidate> {
-    return this.choices;
+  /** What each card has chosen. A card that has not been touched has chosen nothing. */
+  get choicesByCard(): readonly { card: Card; chosen: Candidate | undefined }[] {
+    return this.cards.map((card) => ({ card, chosen: card.chosen }));
   }
-
-  private readonly choices = new Map<string, Candidate>();
 
   private chosenCandidate(meta: string, language: string): Candidate | undefined {
     // The same rule a mount tool applies, so a card cannot mount something other than what

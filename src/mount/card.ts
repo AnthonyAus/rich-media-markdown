@@ -7,6 +7,8 @@
  * use to them as the code it was meant to render.
  */
 
+import type { Candidate } from "../config/config.js";
+
 export type CardState = "source" | "mounting" | "mounted" | "failed";
 
 export interface CardSpec {
@@ -21,6 +23,12 @@ export interface CardSpec {
 export class Card {
   state: CardState = "source";
   failure?: { cause: string; fix: string };
+  /**
+   * Which mapped instance this card is showing, if the person toggled it. It belongs to this
+   * card and nothing else: not written back, not shared with another block of the same
+   * language, and gone when the document goes.
+   */
+  chosen?: Candidate;
 
   constructor(readonly spec: CardSpec, readonly element: HTMLElement) {}
 
