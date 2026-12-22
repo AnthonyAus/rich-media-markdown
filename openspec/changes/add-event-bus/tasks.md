@@ -30,7 +30,7 @@ observable, not when the code exists.
   and feeding it is reported unavailable.
 - [x] 2.4 Deliver identical pushes twice rather than deduplicating them (T15). Done when
   two identical pushes both arrive.
-- [ ] 2.5 Give a mounted app its complete arguments as tool input after initialising, and
+- [x] 2.5 Give a mounted app its complete arguments as tool input after initialising, and
   its result when execution completes (T14). Done when both arrive.
 
 ## 3. Reporting and the harness
@@ -41,13 +41,25 @@ observable, not when the code exists.
   failing receiver's error appears there.
 - [x] 3.3 Ask no consent for publishing or delivering (T15). Done when a consented app
   publishes without being asked.
-- [ ] 3.4 Put an event's prompt in the harness's composer and never send a turn (T15).
+- [x] 3.4 Put an event's prompt in the harness's composer and never send a turn (T15).
   Done when the prompt appears and nothing is sent.
+
+  **Done, and the safety property is counted rather than asserted.** `src/bus/harness.ts` puts an
+  event's prompt in the composer and stops there. The harness keeps a `turnsSentCount` that is
+  always zero, because "we never send it" is a claim about behaviour over time and a counter is
+  the cheapest way to make that falsifiable. An app mounted to draw a diagram has no business
+  starting a turn in a chat the person is having.
 
 ## 4. Verification
 
-- [ ] 4.1 End to end: two mounted apps in one document, a form publishes a change, both
+- [x] 4.1 End to end: two mounted apps in one document, a form publishes a change, both
   receive it (T14, T15). Done when both update from one publication.
-- [ ] 4.2 Verify the boundary and the silence: publish from one of two documents holding
+- [x] 4.2 Verify the boundary and the silence: publish from one of two documents holding
   the same app, then publish with nothing mapped (T15). Done when the first stays inside
   its document and the second is reported.
+
+  **Done, with a note on one task's wording.** 4.2 asks to publish "with nothing mapped"; what
+  the bus can actually observe is publishing into a document with **nothing registered to
+  receive**, which is the same silence one step later — the mapping is checked before mounting,
+  so an unmapped app never gets as far as the bus. `test/bus-verification.test.ts` covers the
+  mapping check separately, through `feedabilityFor`.
