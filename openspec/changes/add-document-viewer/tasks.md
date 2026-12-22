@@ -75,7 +75,7 @@ observable, not when the code exists.
   when a document with a fence shows the fence's source.
 - [x] 4.2 Say plainly when a codeblock's language has no app mapped, rather than showing
   something that looks broken (T08). Done when the block states it and names the fix.
-- [ ] 4.3 Make the choice between candidates visible before anything mounts (T08). Done
+- [x] 4.3 Make the choice between candidates visible before anything mounts (T08). Done
   when a block with two candidates shows the pair without mounting either.
 - [x] 4.4 Show what an empty Space is and how to configure it, naming languages with
   apps and servers reachable (T10, T03). Done when an empty Space and an unreachable
@@ -92,7 +92,7 @@ observable, not when the code exists.
   covered by `test/shell.test.ts`. A link that leaves the Space is refused on the card
   rather than opening something else. The shell is handed the resolver rather than owning
   one, so the Space's rule stays the Space's.
-- [ ] 5.2 Round-trip a document containing an attributed fence, an unknown language and
+- [x] 5.2 Round-trip a document containing an attributed fence, an unknown language and
   CRLF endings, and diff it against itself (T13, T16, T18). Done when the only
   difference is what a person changed.
 
@@ -101,3 +101,19 @@ observable, not when the code exists.
   cannot be tested yet is the *choice* the chooser records, because the chooser is
   `add-codeblock-apps`' work. This task and `add-source-editing`'s 4.1 and 5.2 overlap; the
   byte-fidelity ground is covered there and is ticked there.
+
+## Closed after the fact
+
+**4.3 was waiting on the chooser, and the chooser exists.** `test/chooser-before-mount.test.ts`
+shows a two-candidate block with its pair on screen and **nothing mounted** — no iframe, the card
+still in `source`. Five candidates collapse to one dropdown; one carries no control. The task is
+done as written.
+
+**5.2 is done through the write path, not the editor.** `test/round-trip.test.ts` opens one
+document carrying every shape T13's research found a parser discarding — CRLF throughout, an
+info string with an attribute, two attributes, an unknown language, and no trailing newline —
+edits one word and saves. **The diff is exactly one line.** Saving without editing anything
+produces an empty diff, byte for byte.
+
+The editor is deliberately not in that path: its serialiser writes LF whatever the document held,
+which is why the write path splices the person's edit into the file's own text.

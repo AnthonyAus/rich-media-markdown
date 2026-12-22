@@ -230,6 +230,26 @@ export class Shell {
     }
   }
 
+  /**
+   * The source of the document under the cursor changed.
+   *
+   * In view mode the cards re-render, because a diagram that no longer matches its block is a
+   * lie on screen. In edit mode it does **not**: re-rendering on every keystroke would tear down
+   * and rebuild an app while someone is mid-word, which reads as the document fighting back.
+   * The edit mode's own history and an explicit save are where changes land.
+   *
+   * Returns whether the view was re-rendered, so a caller can tell which happened.
+   */
+  sourceChanged(text: string): boolean {
+    if (this.mode === "edit") return false;
+    const view = this.elements["document"];
+    if (view === undefined) return false;
+    this.rendered = this.deps.render(text);
+    view.innerHTML = this.rendered.html;
+    void this.decorateCodeBlocks();
+    return true;
+  }
+
   back(): void {
     const path = this.history.back();
     if (path !== undefined) void this.open(path, { replace: true });

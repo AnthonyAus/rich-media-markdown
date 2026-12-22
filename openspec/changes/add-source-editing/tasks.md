@@ -49,7 +49,7 @@ observable, not when the code exists.
   ` ```d2 app=isometric ` all surviving a save.
 - [x] 4.2 Use the editor's session history for undo and let it end at a reload (T11).
   Done when undo works within a session and is empty after a reload.
-- [ ] 4.3 Re-render mounted cards when the source changes in view mode, and not on every
+- [x] 4.3 Re-render mounted cards when the source changes in view mode, and not on every
   keystroke in edit mode (T11, T15). Done when both cases behave as specified.
 
 ## 5. Verification
@@ -69,3 +69,8 @@ observable, not when the code exists.
   file with no trailing newline still has none. Had the write gone through the serialiser,
   every line ending would have appeared in the diff as a change — which is the loss the
   standing decision in `openspec/MAP.md` was written to prevent.
+
+**4.3 is done, and the two halves are one rule.** `Shell.sourceChanged` re-renders in view mode so
+a diagram does not outlive its block, and does nothing in edit mode. `test/rerender.test.ts`
+counts renders: three keystrokes in edit mode produce **zero** re-renders, and going back to
+viewing renders again. An app torn down mid-word reads as the document fighting back.
