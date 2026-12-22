@@ -25,8 +25,10 @@ npm ci          # install dependencies
 npm run build   # compile src/ to dist/
 ```
 
-`dist/` is gitignored. The build is `tsc` alone — no bundler, so `dist/cli.js` is runnable
-straight from disk.
+`dist/` is gitignored. The build is two steps: `tsc` compiles `src/` to `dist/`, and then
+`scripts/build-ui.mjs` bundles `src/ui/entry.ts` and **inlines the bundle into `dist/ui/viewer.html`**
+— the app arrives in one file, so a host reads one resource rather than fetching a script beside it.
+The server refuses to serve an unbundled template rather than putting an empty page on screen.
 
 ## Start
 
@@ -122,6 +124,49 @@ A mapping names a language and the apps available for it, in preference order:
 ```
 
 Configuration is read **once**, at start.
+
+## Using it in FreeHand
+
+FreeHand speaks the same protocol, so this server is just another MCP server to it. Add it with the
+command and arguments that start it — **the directory is the Space**, and it is a separate argument
+from the binary:
+
+```sh
+freehand mcp add markdown-mcp -- \
+  node "/absolute/path/to/this/repo/dist/cli.js" markdown mcp "/absolute/path/to/your/space"
+```
+
+Then check that it answers:
+
+```sh
+freehand mcp tools markdown-mcp     # the five document tools
+freehand mcp skills markdown-mcp    # the skill it publishes
+```
+
+`mcp add` writes the server to `~/.freehand/config.json`; **new sessions are told about it**, and
+running ones are not. To take it away, `freehand mcp remove markdown-mcp`.
+
+The paths matter more than the flags: `dist/cli.js` must exist, so **build first**, and the Space is
+whatever directory holds your markdown and optional `markdown-mcp.json`. Quote both paths if they
+contain spaces — this repository's own path does.
+
+### The skill, and a FreeHand bug worth knowing about
+
+FreeHand requires a grant before it will load a skill, and it is right to:
+
+```sh
+freehand mcp trust-skills markdown-mcp          # withdraw with --revoke
+freehand mcp skill-load markdown-mcp skill://rich-media-markdown/SKILL.md
+```
+
+**`skill-load` is currently broken against any conforming server, including this one.** It reports
+`the manifest is for None, not skill://rich-media-markdown/SKILL.md`. The extension specifies that
+`skills/get` returns *"a skill entry under `result.skill`"*, and that is what we return — but
+FreeHand's loader reads `uri` from the envelope rather than from inside it, so it never finds the
+URI. Its own tests pass because their fake server returns the entry bare, which hides it.
+
+Until that is fixed, **`mcp skills` and `mcp tools` work and `skill-load` does not.** The tools are
+what this server is for; the skill is guidance for a host that reads it.
 
 ## What is not built yet
 
