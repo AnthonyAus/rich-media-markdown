@@ -3,7 +3,7 @@
  * and nothing above it.
  */
 
-import { lstatSync, readdirSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { OutsideRoot, checkWithin } from "./containment.js";
 
@@ -68,7 +68,10 @@ export class Space {
     if (!info.isDirectory()) {
       throw new SpaceError(`The Space is not a directory: ${options.root}`);
     }
-    this.root = options.root;
+    // The root is resolved through the filesystem, not merely normalised. On macOS
+    // `/var` is a link to `/private/var`, and a Space named through one while its paths
+    // come out the other would have every reference refused as outside itself.
+    this.root = safeRealpath(options.root);
     this.documentExtensions = options.documentExtensions ?? DEFAULT_DOCUMENT_EXTENSIONS;
   }
 
@@ -145,5 +148,17 @@ function lstatSafe(target: string) {
     return lstatSync(target);
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * The same directory, spelled the way the filesystem spells it. A Space is a place, and a
+ * place does not change name because someone reached it by a link.
+ */
+function safeRealpath(directory: string): string {
+  try {
+    return realpathSync(directory);
+  } catch {
+    return directory;
   }
 }

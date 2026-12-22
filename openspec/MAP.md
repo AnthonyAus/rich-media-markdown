@@ -13,6 +13,14 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**A Space resolves its own name.** On macOS `/var` is a link to `/private/var`, and a Space
+named through the link while its paths came out through the target refused *every* reference
+as outside itself — found by running the server over a temporary directory rather than by
+reading the code. The root is now resolved through the filesystem, because a Space is a place
+and a place does not change name because someone reached it by a link. This is the same class
+of mistake the test fixtures had already worked around by calling `realpathSync` on their own
+temp directories: the tests had been hiding it.
+
 Domain: a viewer and editor for a directory of Markdown documents that also hosts
 other servers' MCP applications inside those documents. Vocabulary is settled in
 `GLOSSARY.md` at the repo root — read it before naming anything, and write terms

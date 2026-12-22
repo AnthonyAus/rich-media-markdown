@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resolveReference } from "../src/space/references.js";
 import { DEFAULT_DOCUMENT_EXTENSIONS, LeftTheSpace, Space, SpaceError } from "../src/space/space.js";
 
 let outside: string;
@@ -78,5 +79,26 @@ describe("Space", () => {
 
   it("wraps anything else as a SpaceError", () => {
     expect(new SpaceError("x")).toBeInstanceOf(Error);
+  });
+});
+
+describe("a Space reached by a link", () => {
+  it("is the same Space, and its references resolve", () => {
+    // On macOS `/var` is a link to `/private/var`. A Space named through the link while
+    // its paths come out through the target would refuse every reference as outside itself.
+    mkdirSync(path.join(root, "notes"));
+    writeFileSync(path.join(root, "notes", "index.md"), "# Notes\n");
+    const link = path.join(outside, "by-link");
+    symlinkSync(root, link);
+    const throughLink = new Space({ root: link });
+    expect(throughLink.root).toBe(realpathSync(link));
+    expect(resolveReference(throughLink, "notes")).toBe(path.join(root, "notes", "index.md"));
+  });
+
+  it("still refuses a reference that leaves it", () => {
+    const link = path.join(outside, "by-link-2");
+    symlinkSync(root, link);
+    const throughLink = new Space({ root: link });
+    expect(() => resolveReference(throughLink, "../../../etc/passwd")).toThrow();
   });
 });
