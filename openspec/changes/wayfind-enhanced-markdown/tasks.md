@@ -207,6 +207,12 @@ one ticket per session, research tickets excepted.
        cleaned up on someone's behalf: the codeblock shows as unavailable and the
        person chooses again or edits the document themselves.
 
+    **Invalidated in part, 2026-12-22.** T16 found that milkdown drops the info
+    string's `meta` on parse and writes only `lang` back, so this encoding cannot
+    survive a round trip through the editor. Everything else in this decision stands —
+    who writes, when, and how a write is made safe — and T18 decides where the
+    preference lives instead.
+
     **Handed on.** T03 must give a language's candidates a stable order, since the
     first is the fallback; T07 owns what renders before a choice exists; T08 the
     toggle's shape; T11 the save path and what a refused write does next; T12 the
@@ -508,7 +514,7 @@ one ticket per session, research tickets excepted.
     call on the person's behalf; and whether an app declares the events it emits,
     which the fog has been waiting on.
 
-- [ ] 1.16 **T16 — Does milkdown preserve the document?**
+- [x] 1.16 **T16 — Does milkdown preserve the document?**
   - Type: research (AFK). Blocked by: nothing. Feeds T12 and T17.
   - The editor was ruled out of scope at charting precisely because markdown
     round-trip fidelity is its own hard problem; choosing milkdown reinstated it.
@@ -522,6 +528,36 @@ one ticket per session, research tickets excepted.
   - Findings land on a throwaway `research/milkdown-fidelity` branch, never merged;
     this task keeps a pointer to them.
 
+    **Decision.** Resolved 2026-12-22. Findings: branch `research/milkdown-fidelity`,
+    file `docs/research/milkdown-fidelity.md` (not merged; read it off that branch).
+
+    **No — not the info string's attributes, and that breaks T04's encoding.**
+
+    Milkdown's code block node carries exactly one attribute, `language`, a string.
+    Parsing reads only mdast's `lang` — the first whitespace-delimited token of the
+    info string — and never reads `meta`, so ` ```d2 app=isometric ` parses to
+    `language: "d2"` and the attribute is discarded. Serialising writes only `lang`
+    back, and there is nowhere on the node to hold a `meta` even if it had been kept.
+    The input rule agrees, capturing the first token only.
+
+    So the person's Codeblock Preference would be erased silently by any round trip
+    through the editor — the exact failure T04's decision 6 exists to prevent. What
+    survives instead: **raw HTML round-trips verbatim** (`html.ts` keeps `node.value`
+    and writes it back), so an HTML comment above a fence is representable today.
+
+    Two things milkdown already ships are worth knowing before building anything:
+    `packages/components/src/code-block/` is a complete code block component with a
+    CodeMirror node view, a language picker and a preview panel — and its language
+    picker sets `language`, so it would overwrite an attributed info string even if
+    one survived; and `packages/crepe/` is a ready-made WYSIWYG editor, the assembly
+    candidate for the viewer/editor toggle. The serialiser in
+    `packages/transformer/src/serializer/` has its own specs, so it is testable rather
+    than a black box.
+
+    **Handed on.** T18 asks where the Codeblock Preference lives now. T07's mounting
+    is unaffected in principle — a node view is already the shape a mounted app needs
+    — but T12 must know the editor is an assembly of milkdown, not one written here.
+
 - [ ] 1.17 **T17 — What does the `rich-media-dashboard` codeblock contain?**
   - Type: grilling (HITL). Blocked by: nothing. Feeds T12.
   - Settled already: the fence and its YAML layout are specifiable; what an operator
@@ -533,5 +569,21 @@ one ticket per session, research tickets excepted.
     focusing or expanding does; and who renders it, since `rich-media-dashboard` is a
     built-in renderer rather than a mapped **Codeblock App** — the first of its kind
     here, so T07's card and this variant have to agree on what a codeblock is.
+- [ ] 1.18 **T18 — Where does the Codeblock Preference live now?**
+  - Type: grilling (HITL). Blocked by: nothing. Refines T04; feeds T12.
+  - T16 found that milkdown's code block node holds one attribute, `language`; it
+    reads only mdast's `lang` and writes only `lang` back, so an `app=<name>` token in
+    the info string is discarded on the way in and could not be written back on the way
+    out. The document passes through the editor even in the viewer, so the preference
+    would be erased silently.
+  - Settle: **(a)** extend the code block node with a `meta` attribute of our own, so
+    the info string round-trips as `lang` plus `meta` — the document stays the record
+    and T04's encoding survives, at the cost of owning a schema override across
+    milkdown versions; **(b)** move the preference to an HTML comment above the fence,
+    which round-trips verbatim today, at the cost of a second representation and a
+    comment a plain renderer shows as nothing while our parser must bind it to the
+    block below; or **(c)** move it out of the document entirely, which reverses T04.
+  - Also settle what happens to a preference written before this decision, and whether
+    milkdown's own language picker may overwrite a language this app does not own.
 
     failure wordings; T08 the toggle over candidates that may not all be feedable.
