@@ -74,11 +74,17 @@ _Avoid_: client, shell, container
 This application's other role: the **Space** offered to a chat host as an MCP server.
 _Avoid_: mcp-app server, backend
 
-**Guest**
-This application when it is itself mounted inside a chat host, which it then faces as
-its **Host**. A **Guest** renders the **Space**; the **Codeblock Apps** it would
-render for a document have nowhere to mount in that role.
-_Avoid_: client, embedded app, widget
+**View**
+This application in the position a chat host mounts it in: the frame a harness holds.
+Being a **View** does not stop it being a **Host** — the two are positions in different
+frames, and both hold at once.
+_Avoid_: guest mode, guest, client, embedded app
+
+**Nested Host**
+The position this application takes towards a **Codeblock App** it frames, whichever
+frame it is itself in. A **Nested Host** owes the apps it frames what a **Host** owes
+them, and declares the origins they may come from.
+_Avoid_: guest, sub-host, inner host
 
 ## Variants
 

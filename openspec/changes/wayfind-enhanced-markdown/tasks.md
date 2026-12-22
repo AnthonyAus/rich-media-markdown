@@ -380,8 +380,9 @@ one ticket per session, research tickets excepted.
 - [ ] 1.9 **T09 — What does the Workspace Server expose, and how do both roles share one codebase?** _(claimed)_
   - Type: grilling (HITL). Blocked by: nothing.
   - From the person, 2026-12-22: the server runs as `rich-media {markdown|dashboard}
-    mcp`, and in the Guest role an event may put a prompt in the harness's composer —
-    never send a turn on an app's word.
+    mcp`, and an event may put a prompt in the harness's composer — never send a turn on
+    an app's word. There is no guest mode: mounted in a harness, this application is a
+    **View** to that harness and a **Nested Host** to the codeblock apps it frames.
   - One codebase serves two roles: the standalone app over the Space, and the
     Workspace Server offering the Space to a chat host. Charting settled the
     server's tools as read-only — list documents, read one — plus a single UI
@@ -550,9 +551,15 @@ one ticket per session, research tickets excepted.
        arrive — and it leaves whether the content reaches a model to the host, which
        standing alone means an event is event-only and reaches no model.
 
-    **Handed on.** T09 faces the same channels in the Guest role, where our own codeblock
-    apps have nowhere to mount and so no bus at all; T12 has to say what an app author
-    must implement, which is `oncalltool` for every tool its mapping names.
+    **Handed on.** T12 has to say what an app author must implement, which is
+    `oncalltool` for every tool its mapping names.
+
+    **Corrected, 2026-12-22.** This ticket's hand-on said the bus could not exist while
+    this application was mounted in a harness. That was wrong: the specification allows
+    an app to embed further cross-origin frames through the origins it declares
+    (`apps.mdx:2042`, `2764`), so a **Nested Host** frames codeblock apps and runs the
+    bus wherever it is mounted. What it must do is declare the origins those frames may
+    come from, since a resource declaring none is given `frame-src 'none'`.
 
 - [x] 1.16 **T16 — Does milkdown preserve the document?**
   - Type: research (AFK). Blocked by: nothing. Feeds T12 and T17.
