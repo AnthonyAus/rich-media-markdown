@@ -13,6 +13,23 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**A card said `view could not start: TypeError` in FreeHand, and it was our bug.** The View sent
+MCP's `initialize` as the first half of its handshake. The MCP Apps specification names it
+**`ui/initialize`** — a View-to-Host message answered with what the *host* can do — and a host
+following it answers anything else `-32601`. FreeHand did exactly that.
+
+**My own test had encoded the wrong name** (`expect(methods).toEqual(["initialize", ...])`), so it
+was green while the View was empty in every real host. A fixture can only be as right as the
+specification it was written from; asserting the name a constant happens to hold proves nothing.
+The tests now assert `ui/initialize`, that `appCapabilities` is carried and empty rather than
+invented, and that a host which declines the greeting does not stop us starting.
+
+**The failure also said nothing.** The catch printed `String(error)`, which for a `TypeError` with
+no message is the word `TypeError` — the host's actual explanation was thrown away. It now prints
+the name and the message. That is the second time in this build that a *diagnostic* hid a real
+fault rather than causing one.
+
+
 **Where it is installed.** `rich-media-markdown` in `~/.freehand/config.json`, persistent, serving
 `~/git/myKnowledgePlane/assets/knowledge` — 108 documents across 63 directories, listed in 0.2s.
 The skill is **untrusted**: FreeHand grants that at a person's own command, and it has not been.
