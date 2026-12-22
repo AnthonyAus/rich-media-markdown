@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-22
+goal: Show a document from the Space in a shell a person can navigate, without losing
+  anything the document said about itself
