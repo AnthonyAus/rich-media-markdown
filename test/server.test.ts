@@ -93,7 +93,7 @@ describe("the rules we enforce on others, applied to ourselves", () => {
     expect(tools.length).toBeGreaterThan(0);
     for (const tool of tools) {
       const ui = tool._meta as { ui?: { resourceUri?: string } } | undefined;
-      expect(ui?.resourceUri, `${tool.name} offers no interface`).toMatch(/^ui:\/\//);
+      expect(ui?.ui?.resourceUri, `${tool.name} offers no interface`).toMatch(/^ui:\/\//);
     }
   });
 
