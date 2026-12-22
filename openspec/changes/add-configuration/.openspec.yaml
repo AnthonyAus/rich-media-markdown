@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-22
+goal: Decide what a server is, what a codeblock app may be mounted from, and where
+  that is written down, so every later change can ask instead of guessing
