@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Candidate chooser — prototype for T08</title>
+<style>
+  :root {
+    --bg:#fbfaf8; --ink:#1c1b19; --mute:#6f6b66; --line:#e2ddd6; --card:#fff;
+    --accent:#7a4fd8; --warn:#a15c00; --bad:#a32b2b; --ok:#2f6b3f;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+         color:var(--ink); background:var(--bg); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); background:var(--card); }
+  header h1 { margin:0 0 4px; font-size:16px; }
+  header p { margin:0; color:var(--mute); font-size:13px; max-width:78ch; }
+  .wrap { display:grid; grid-template-columns:1fr 1fr; gap:0; height:calc(100vh - 74px); }
+  .pane { overflow:auto; padding:22px 26px; }
+  .pane.source { border-left:1px solid var(--line); background:#f4f1ec; }
+  .pane h2 { font-size:12px; letter-spacing:.09em; text-transform:uppercase;
+             color:var(--mute); margin:0 0 14px; font-weight:600; }
+  pre.raw { font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap;
+            background:var(--card); border:1px solid var(--line); border-radius:6px;
+            padding:12px 14px; margin:0; }
+  pre.raw .hit { background:#f0e6ff; border-radius:3px; }
+  .doc h3 { font-size:20px; margin:0 0 6px; }
+  .doc p { max-width:68ch; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px;
+          margin:18px 0; overflow:hidden; }
+  .card > .bar { display:flex; align-items:center; gap:10px; padding:8px 12px;
+                 border-bottom:1px solid var(--line); background:#faf8f5; font-size:13px; }
+  .bar .lang { font:12px ui-monospace,Menlo,monospace; color:var(--mute); }
+  .bar .spacer { flex:1; }
+  .src { font:12.5px/1.6 ui-monospace,Menlo,monospace; white-space:pre-wrap;
+         padding:12px 14px; margin:0; background:#faf8f5; }
+  .frame { min-height:150px; display:grid; place-items:center; color:var(--mute);
+           font-size:13px; border-top:1px solid var(--line);
+           background:repeating-linear-gradient(45deg,#fff,#fff 10px,#fbfaf8 10px,#fbfaf8 20px); }
+  .frame .uri { font:12px ui-monospace,Menlo,monospace; }
+  select, button { font:13px -apple-system,sans-serif; padding:4px 8px; border-radius:5px;
+                   border:1px solid var(--line); background:#fff; color:var(--ink); }
+  button { cursor:pointer; }
+  button.primary { border-color:var(--accent); color:var(--accent); }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .seg button { border:0; border-radius:0; border-right:1px solid var(--line); }
+  .seg button:last-child { border-right:0; }
+  .seg button[aria-pressed="true"] { background:var(--accent); color:#fff; }
+  .note { font-size:12.5px; color:var(--mute); padding:8px 12px; border-top:1px solid var(--line); }
+  .note.warn { color:var(--warn); }
+  .note.bad { color:var(--bad); }
+  .note.ok { color:var(--ok); }
+  .state { padding:14px; font-size:13.5px; }
+  .state b { font-weight:600; }
+  .lab { display:inline-block; font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+         color:var(--mute); border:1px solid var(--line); border-radius:4px;
+         padding:1px 6px; margin-right:8px; }
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; padding:10px 20px;
+             border-bottom:1px solid var(--line); background:#f7f4ef; font-size:13px; }
+  .toolbar .grp { display:flex; align-items:center; gap:6px; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:10px; border:1px solid var(--line); }
+  .badge.dirty { border-color:var(--warn); color:var(--warn); }
+  .badge.clean { border-color:var(--ok); color:var(--ok); }
+  dl { margin:0; }
+  dt { font-weight:600; font-size:13px; margin-top:10px; }
+  dd { margin:2px 0 0; font-size:13px; color:var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Candidate chooser — prototype for T08</h1>
+  <p>The smallest thing that answers the ticket: a document with a codeblock that has two
+  candidate apps, a visible choice between them, and the Codeblock Preference written back
+  into the info string. <b>The apps themselves are not mounted</b> — the frames below stand
+  in for isometric and openflowkit, because the questions here are where the control sits and
+  what the write-back feels like, not how a scene renders.</p>
+</header>
+
+<div class="toolbar">
+  <span class="grp"><span class="lab">mode</span>
+    <span class="seg">
+      <button id="mView" aria-pressed="true">View</button>
+      <button id="mEdit" aria-pressed="false">Edit</button>
+    </span>
+  </span>
+  <span class="grp"><span class="lab">candidates</span>
+    <span class="seg">
+      <button id="c2" aria-pressed="true">2</button>
+      <button id="c5" aria-pressed="false">5</button>
+    </span>
+  </span>
+  <span class="grp"><span class="lab">state</span>
+    <button id="sNone">no app mapped</button>
+    <button id="sBack">restore</button>
+  </span>
+  <span class="badge clean" id="dirty">saved</span>
+  <button id="save" class="primary">Save</button>
+  <button id="close">Simulate close</button>
+</div>
+
+<div class="wrap">
+  <div class="pane doc">
+    <h2>What the person sees</h2>
+    <div class="doc">
+      <h3>Isometric warehouse</h3>
+      <p>A layout study. The block below is a <code>d2</code> block with two candidate apps;
+      pick one and the choice is written into the info string.</p>
+
+      <div class="card" id="card1">
+        <div class="bar">
+          <span class="lang" id="lang1">d2</span>
+          <span class="spacer"></span>
+          <span id="chooser1"></span>
+          <button id="showsrc1">Show source</button>
+        </div>
+        <div id="choice1"></div>
+        <div class="frame" id="frame1">Not mounted yet.</div>
+        <div class="note" id="note1"></div>
+      </div>
+
+      <p>A single-candidate block has nothing to choose, so it carries no control:</p>
+
+      <div class="card">
+        <div class="bar">
+          <span class="lang">mermaid</span>
+          <span class="spacer"></span>
+          <span class="lab" style="margin:0">1 candidate</span>
+          <button>Mount</button>
+        </div>
+        <pre class="src">flowchart LR
+  A[order] --&gt; B{paid?}
+  B --&gt;|yes| C[ship]
+  B --&gt;|no| D[chase]</pre>
+      </div>
+
+      <p>And a block whose language has no app mapped yet:</p>
+      <div id="unmapped"></div>
+    </div>
+  </div>
+
+  <div class="pane source">
+    <h2>The file, live</h2>
+    <p style="font-size:13px;color:var(--mute);margin:0 0 12px">
+      Everything the left pane does is visible here. Toggling a candidate is a change to the
+      document, not to a setting.</p>
+    <pre class="raw" id="raw"></pre>
+    <h2 style="margin-top:22px">What the prototype is asking</h2>
+    <dl>
+      <dt>Where does the control sit?</dt>
+      <dd>In the card's bar, beside the language, present before anything mounts.</dd>
+      <dt>Two candidates versus five?</dt>
+      <dd>Two shows as a segmented pair; five collapses to one dropdown. Switch above.</dd>
+      <dt>What is "no app mapped yet"?</dt>
+      <dd>Switch above: the card says so and names the fix, rather than showing nothing.</dd>
+      <dt>Does toggling feel like viewing or like editing?</dt>
+      <dd>It writes to the file, so the badge goes dirty and Save is yours to press.
+      Toggle, then close: the warning is T11's.</dd>
+    </dl>
+  </div>
+</div>
+
+<script>
+const CAND2 = [
+  { id:"isometric", label:"Isometric scene", uri:"ui://d23d/isometric-scene", server:"isometric-diagram" },
+  { id:"viewer",    label:"OpenFlowKit viewer", uri:"ui://openflowkit/viewer.html", server:"openflowkit" },
+];
+const CAND5 = [
+  ...CAND2,
+  { id:"d2-cli",    label:"d2 (static render)", uri:"ui://d23d/d2-static", server:"isometric-diagram" },
+  { id:"svg",       label:"SVG (highlighted)",  uri:"ui://rich-media/svg",   server:"rich-media" },
+  { id:"raw",       label:"Source only",        uri:null,                    server:null },
+];
+
+let chosen = null, dirty = false, list = CAND2, unmapped = false;
+const SOURCE = `---
+title: Isometric warehouse
+---
+
+# Isometric warehouse
+
+A layout study. The block below is a \`d2\` block with two candidate apps;
+pick one and the choice is written into the info string.
+
+\`\`\`d2${chosen ? " app=" + chosen.id : ""}
+warehouse:
+  shelves: 12
+  aisles: 4
+\`\`\`
+
+\`\`\`mermaid
+flowchart LR
+  A[order] --> B{paid?}
+  B -->|yes| C[ship]
+  B -->|no| D[chase]
+\`\`\`
+`;
+
+const $ = (id) => document.getElementById(id);
+
+function render() {
+  $("lang1").textContent = unmapped ? "d2 (no app mapped)" : "d2";
+  const ch = $("chooser1");
+  ch.innerHTML = "";
+  if (!unmapped && list.length > 1) {
+    if (list.length === 2) {
+      const seg = document.createElement("span");
+      seg.className = "seg";
+      list.forEach(c => {
+        const b = document.createElement("button");
+        b.textContent = c.label;
+        b.setAttribute("aria-pressed", String((chosen?.id ?? firstCandidate().id) === c.id));
+        b.onclick = () => pick(c);
+        seg.appendChild(b);
+      });
+      ch.appendChild(seg);
+    } else {
+      const sel = document.createElement("select");
+      list.forEach(c => {
+        const o = document.createElement("option");
+        o.value = c.id; o.textContent = c.label;
+        if ((chosen?.id ?? firstCandidate().id) === c.id) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.onchange = () => pick(list.find(c => c.id === sel.value));
+      ch.appendChild(sel);
+      const hint = document.createElement("span");
+      hint.className = "lab"; hint.style.marginLeft = "8px"; hint.textContent = "5 candidates";
+      ch.appendChild(hint);
+    }
+  }
+
+  const frame = $("frame1"), note = $("note1");
+  if (unmapped) {
+    frame.innerHTML = '<div class="state"><b>No app is mapped to <code>d2</code>.</b><br>'
+      + 'The block renders as <code>d2</code> source, which is the honest reading: there is '
+      + 'nothing to mount. Add a mapping in configuration and this card offers it.</div>';
+    note.className = "note warn";
+    note.textContent = "Configuration: no candidate names a renderer for d2.";
+  } else if (frame.dataset.mounted !== "1") {
+    frame.textContent = "Not mounted yet.";
+    note.className = "note";
+    note.textContent = list.length > 1
+      ? "The choice is visible before anything mounts, so the block is readable either way."
+      : "One candidate mounts with no choice to make.";
+  } else {
+    const c = chosen ?? firstCandidate();
+    frame.innerHTML = '<div class="state">Stands in for <span class="uri">' + c.uri +
+      '</span><br>served by ' + c.server + ', framed on the previews origin under T05\'s rules.</div>';
+    note.className = "note ok";
+    note.textContent = "Mounted. The choice above wrote app=" + c.id + " into the info string.";
+  }
+
+  $("unmapped").innerHTML = unmapped
+    ? '<p style="color:var(--mute);font-size:13.5px">A language with nothing mapped shows '
+      + 'plainly as source with a line saying so, rather than a card that looks broken.</p>'
+    : "";
+
+  const hit = chosen ? ' app=<span class="hit">' + chosen.id + '</span>' : "";
+  $("raw").innerHTML = SOURCE.replace("```d2" + (chosen ? " app=" + chosen.id : ""), "```d2" + hit);
+  const badge = $("dirty");
+  badge.textContent = dirty ? "unsaved change" : "saved";
+  badge.className = "badge " + (dirty ? "dirty" : "clean");
+}
+
+function firstCandidate() { return list[0]; }
+
+function pick(c) {
+  if (unmapped) return;
+  if ((chosen?.id ?? firstCandidate().id) === c.id) return;
+  chosen = c; dirty = true;
+  $("frame1").dataset.mounted = "1";
+  render();
+}
+
+$("mView").onclick = () => { $("mView").setAttribute("aria-pressed","true"); $("mEdit").setAttribute("aria-pressed","false"); };
+$("mEdit").onclick = () => { $("mEdit").setAttribute("aria-pressed","true"); $("mView").setAttribute("aria-pressed","false"); };
+$("c2").onclick = () => { list = CAND2; $("c2").setAttribute("aria-pressed","true"); $("c5").setAttribute("aria-pressed","false"); render(); };
+$("c5").onclick = () => { list = CAND5; $("c5").setAttribute("aria-pressed","true"); $("c2").setAttribute("aria-pressed","false"); render(); };
+$("sNone").onclick = () => { unmapped = true; chosen = null; render(); };
+$("sBack").onclick = () => { unmapped = false; render(); };
+$("save").onclick = () => { dirty = false; render(); };
+$("showsrc1").onclick = () => {
+  const f = $("frame1");
+  if (f.dataset.mounted === "1") { f.dataset.mounted = "0"; } else { f.dataset.mounted = "1"; chosen = chosen ?? firstCandidate(); }
+  render();
+};
+$("close").onclick = () => {
+  const n = $("note1");
+  n.className = "note warn";
+  n.textContent = dirty
+    ? "Closing would lose the choice. Toggle edit mode and save first — this is T11's warning."
+    : "Nothing to lose: the document is saved.";
+};
+render();
+</script>
+</body>
+</html>
