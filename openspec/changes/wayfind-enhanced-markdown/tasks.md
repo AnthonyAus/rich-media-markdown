@@ -375,7 +375,7 @@ one ticket per session, research tickets excepted.
     decide eager versus on-scroll mounting, and what the card does to document
     height as apps size themselves.
 
-- [ ] 1.8 **T08 — How does the person choose between a codeblock's candidate apps?**
+- [ ] 1.8 **T08 — How does the person choose between a codeblock's candidate apps?** _(claimed)_
   - Type: prototype (HITL). Blocked by: T03, T04.
   - A question of how it looks and behaves, so it is worked as a prototype with
     the person in the loop rather than argued on paper.
