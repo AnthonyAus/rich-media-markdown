@@ -12,6 +12,7 @@ import type { Fault } from "../config/faults.js";
 import { drawChooser } from "./chooser.js";
 import type { FormatKind } from "../editor/format.js";
 import type { TableKind } from "../editor/table-edit.js";
+import { conceptPrompt, conceptStageLabel } from "./concept.js";
 
 /** How big the picker grid is: enough to reach for, small enough to be a grid. */
 const PICKER_ROWS = 8;
@@ -24,6 +25,31 @@ import { DocumentHistory } from "./history.js";
 import type { RenderedDocument, Renderer } from "./renderer.js";
 import { createMilkdownEditor, type MilkdownEditor } from "../editor/edit.js";
 import { documentPathToHash, hashToDocumentPath } from "./url.js";
+
+/**
+ * The frame the menu is answered to, which is the window rather than the document: a press anywhere
+ * in the card, including outside the panes, is what should close a menu.
+ */
+function aboveFrame(): {
+  addEventListener: (name: string, f: (event: Event) => void) => void;
+  removeEventListener: (name: string, f: (event: Event) => void) => void;
+} {
+  // A frame with nothing to listen on is a frame with nothing listening, and a menu that threw
+  // because the test double had no window would be a menu that throws in a test double.
+  const whole = (globalThis as unknown as {
+    addEventListener?: (n: string, f: (e: Event) => void) => void;
+    removeEventListener?: (n: string, f: (e: Event) => void) => void;
+  });
+  const quiet = { addEventListener: () => {}, removeEventListener: () => {} };
+  if (whole.addEventListener === undefined || whole.removeEventListener === undefined) return quiet;
+  const view = globalThis as unknown as {
+    window?: {
+      addEventListener: (n: string, f: (e: Event) => void) => void;
+      removeEventListener: (n: string, f: (e: Event) => void) => void;
+    };
+  };
+  return view.window ?? (whole as { addEventListener: (n: string, f: (e: Event) => void) => void; removeEventListener: (n: string, f: (e: Event) => void) => void });
+}
 
 export interface ShellDeps {
   readonly root: HTMLElement;
@@ -71,6 +97,16 @@ export interface ShellDeps {
    * which is the honest state until there is a client to the app's own server.
    */
   mount?(card: Card): Promise<void>;
+  /**
+   * Offer text for the person to send from the harness's own composer.
+   *
+   * An app inside a card cannot start a turn in a chat the person is having, so this offers and
+   * stops there: whether anything happens is theirs. Absent means nothing can be offered, which is
+   * said rather than pretended.
+   */
+  offerPrompt?(text: string): void;
+  /** What the harness is called, for the words on a button that sends to it. */
+  harnessName?(): string;
   /** Ask whether an app from this server may run. Once per server, and remembered. */
   consent?(server: string): Promise<boolean>;
   /** Tell a card's app it is going away, before its frame is removed. */
@@ -110,6 +146,8 @@ export class Shell {
    */
   private home?: string | undefined;
   private stopWatchingFormat?: (() => void) | undefined;
+  /** What was last highlighted, and the document it was highlighted in. */
+  private selection?: { text: string; from: string } | undefined;
   private readonly elements: Record<string, HTMLElement | undefined> = {};
 
   constructor(private readonly deps: ShellDeps) {
@@ -223,6 +261,7 @@ export class Shell {
     this.elements["toc-panel"] = el(body, "aside", "toc-panel");
     this.elements["toc-panel"].hidden = true;
     this.buildFormatBar();
+    this.buildSelectionMenu();
   }
 
   /**
@@ -322,6 +361,119 @@ export class Shell {
     press("col-after", "Add a column to the right", "col-after", "col-after");
     press("row-remove", "Remove this row", "row-remove", "row-remove");
     press("col-remove", "Remove this column", "col-remove", "col-remove");
+  }
+
+  /**
+   * What a right-click over a highlighted selection offers.
+   *
+   * One entry, because one thing can be done with a selection here and a menu of things that cannot
+   * is a menu nobody uses. Drawn at the pointer rather than at the selection: a menu that appears
+   * away from where the click was reads as belonging to something else.
+   */
+  private buildSelectionMenu(): void {
+    const menu = el(this.elements["command-bar"]!.parentElement!, "div", "concept-menu");
+    menu.hidden = true;
+    this.elements["concept-menu"] = menu;
+
+    const item = el(menu, "button", "concept-menu-item") as HTMLButtonElement;
+    item.type = "button";
+    item.textContent = "Add concept";
+    item.addEventListener("click", () => {
+      menu.hidden = true;
+      this.openConceptForm(this.selection?.text ?? "", this.selection?.from ?? "");
+    });
+
+    this.elements["document"]?.addEventListener("contextmenu", (event) => {
+      const selection = globalThis.getSelection();
+      const text = selection?.toString() ?? "";
+      if (text.trim().length === 0) return;
+      event.preventDefault();
+      this.selection = { text, from: this.currentDocument ?? "" };
+      const point = event as unknown as { clientX: number; clientY: number };
+      menu.style.top = `${point.clientY}px`;
+      menu.style.left = `${point.clientX}px`;
+      menu.hidden = false;
+    });
+    // The window rather than the document: a press anywhere in the frame, including outside the
+    // panes, is what should close a menu.
+    const above = aboveFrame();
+    above.addEventListener("pointerdown", (event) => {
+      if (menu.contains(event.target as Node)) return;
+      menu.hidden = true;
+    });
+    above.addEventListener("keydown", (event) => {
+      if ((event as unknown as { key: string }).key === "Escape") menu.hidden = true;
+    });
+  }
+
+  /**
+   * The form a concept is asked for in.
+   *
+   * The harness is named on the button because "send" alone is a promise with no recipient: a person
+   * is being asked to hand something to something, and the something should be written down.
+   */
+  private openConceptForm(selection: string, from: string): void {
+    this.closeConceptForm();
+    const harness = this.deps.harnessName?.() ?? "the harness";
+    const overlay = el(this.elements["command-bar"]!.parentElement!, "div", "concept-overlay");
+    this.elements["concept-overlay"] = overlay;
+
+    const above = aboveFrame();
+    const form = el(overlay, "div", "concept-form");
+    form.setAttribute("role", "dialog");
+    form.setAttribute("aria-label", "Add a concept");
+
+    const close = el(form, "button", "concept-close") as HTMLButtonElement;
+    close.type = "button";
+    name(close, "Close");
+    drawIcon(close, "x");
+    close.addEventListener("click", () => this.closeConceptForm());
+
+    el(form, "p", "concept-selection").textContent = selection;
+
+    const box = el(form, "textarea", "concept-box") as HTMLTextAreaElement;
+    box.placeholder = "Enter a description of the concept to add and place";
+    box.setAttribute("aria-label", "Description of the concept");
+
+    const send = el(form, "button", "concept-send") as HTMLButtonElement;
+    send.type = "button";
+    send.textContent = conceptStageLabel("ask", harness);
+    send.addEventListener("click", () => {
+      const prompt = conceptPrompt({ selection, from, description: box.value });
+      const offer = this.deps.offerPrompt;
+      if (offer === undefined) {
+        // Nothing can be offered to, and a button that said "sent" would be a lie about a thing
+        // that never left the frame.
+        send.textContent = "nothing to send to";
+        return;
+      }
+      offer(prompt);
+      send.textContent = conceptStageLabel("offered", harness);
+      // The offering is the whole of what this can do, so the form says so and gets out of the way.
+      setTimeout(() => this.closeConceptForm(), 1200);
+    });
+
+    // Escape closes it, because a form over a document that can only be dismissed by finding its
+    // corner is a form people give up on.
+    const onKey = (event: Event) => {
+      if ((event as unknown as { key: string }).key !== "Escape") return;
+      // Taken off as soon as it has answered: a form opened and closed five times would be listening
+      // five times, and the fifth Escape would close something that is not there.
+      above.removeEventListener("keydown", onKey);
+      this.closeConceptForm();
+    };
+    above.addEventListener("keydown", onKey);
+    overlay.addEventListener("pointerdown", (event) => {
+      if (event.target === overlay) this.closeConceptForm();
+    });
+    box.focus();
+  }
+
+  private closeConceptForm(): void {
+    const overlay = this.elements["concept-overlay"];
+    if (overlay === undefined) return;
+    overlay.remove();
+    this.elements["concept-overlay"] = undefined;
   }
 
   private refreshFormat(): void {

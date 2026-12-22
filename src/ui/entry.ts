@@ -129,7 +129,15 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
 
   // What the host said it can do, from the handshake. A View MUST NOT ask for a mode the host has
   // not said it has, so this is read before the shell is built rather than guessed at later.
-  const hello = (loaded0 as { hostContext?: { availableDisplayModes?: string[]; displayMode?: string } }) ?? {};
+  const hello =
+    (loaded0 as {
+      hostContext?: {
+        availableDisplayModes?: string[];
+        displayMode?: string;
+        /** What the harness calls itself, if it says. */
+        name?: string;
+      };
+    }) ?? {};
   const hostContext = hello.hostContext ?? {};
   const available = hostContext.availableDisplayModes ?? [];
   let current = hostContext.displayMode ?? "inline";
@@ -154,6 +162,14 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
           languages: [language],
         } satisfies Fault,
       ];
+    },
+    // What a concept is offered to. The harness names itself in the handshake when it says anything,
+    // and "the harness" is what is left when it does not — a name invented here would be a name the
+    // person does not recognise.
+    harnessName: () => hello.hostContext?.name ?? "the harness",
+    // Offered, and stops there: an app inside a card cannot start a turn in the person's chat.
+    offerPrompt: (text: string) => {
+      bridge.notify("ui/notifications/prompt-offered", { prompt: text });
     },
     hasUnsavedEdits: () => unsaved,
     setUnsavedEdits: (dirty: boolean) => {

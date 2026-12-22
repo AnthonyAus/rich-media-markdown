@@ -122,6 +122,83 @@
 
     /* The table's own controls sit apart from the marks, because they act on the table rather than
        on the words in it. */
+    /* The menu a right-click opens, and the form a concept is asked for in. Both are over the
+       document rather than in it, because they are asked of the person and not written into the
+       file. */
+    .concept-menu {
+      position: fixed;
+      z-index: 8;
+      display: flex;
+      flex-direction: column;
+      padding: .2rem;
+      border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+      background: Canvas;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+    }
+
+    .concept-menu[hidden] { display: none; }
+
+    .concept-menu-item {
+      font: inherit;
+      font-size: .82rem;
+      border: 0;
+      background: none;
+      color: inherit;
+      text-align: start;
+      padding: .3rem .6rem;
+      cursor: pointer;
+    }
+
+    .concept-menu-item:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+
+    .concept-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 12vh;
+      background: rgb(0 0 0 / 25%);
+    }
+
+    .concept-form {
+      position: relative;
+      inline-size: min(30rem, 90vw);
+      display: flex;
+      flex-direction: column;
+      gap: .5rem;
+      padding: .8rem;
+      border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+      background: Canvas;
+      box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+    }
+
+    .concept-close {
+      position: absolute;
+      inset-block-start: .3rem;
+      inset-inline-end: .3rem;
+      display: flex;
+      border: 0;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .concept-close svg { inline-size: 1rem; block-size: 1rem; }
+
+    .concept-selection {
+      margin: 0;
+      font-size: .8rem;
+      color: color-mix(in srgb, currentColor 70%, transparent);
+      border-inline-start: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+      padding-inline-start: .5rem;
+    }
+
+    .concept-box { font: inherit; inline-size: 100%; min-block-size: 5rem; }
+
+    .concept-send { font: inherit; font-size: .85rem; align-self: flex-end; cursor: pointer; }
+
     .format-table {
       display: flex;
       gap: .2rem;
