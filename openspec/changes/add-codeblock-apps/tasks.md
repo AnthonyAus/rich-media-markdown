@@ -68,14 +68,19 @@ observable, not when the code exists.
 
   2.6 is left open with it, because an app that declares nothing can only be proven to mount
   under the default once anything mounts at all.
-- [ ] 2.6 Mount a plain-HTML app under the restrictive default without widening it (T02).
+- [x] 2.6 Mount a plain-HTML app under the restrictive default without widening it (T02).
   Done when an app declaring no `_meta` mounts and the default is unchanged.
+
+  **Done, against a real server that declares no `_meta`.** `test/fixtures/fake-app-server.mjs`
+  declares its resource with a title and a mime type and no `_meta`; `test/loader.test.ts` and
+  `test/mount-tool.test.ts` mount it and find `frame-src 'none'`, `object-src 'none'`, and no `*`
+  anywhere in the policy. Declaring nothing gets the floor, which is the whole claim.
 - [x] 2.7 Do not advertise view-state persistence (T05). Done when the capability is
   absent from what we tell apps.
 
 ## 3. The card
 
-- [ ] 3.1 Show the codeblock's source before mounting and keep a permanent way to show
+- [x] 3.1 Show the codeblock's source before mounting and keep a permanent way to show
   it afterwards (T07). Done when the source is available before and after.
 - [ ] 3.2 Take the height an app reports, up to a cap, and scroll inside beyond it (T07).
   Done when an over-tall app is capped and scrolls.
