@@ -13,6 +13,20 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**Installing into FreeHand was checked by doing it, and one gap turned up.** The server installs,
+answers, publishes its skill and serves its View — FreeHand reads back a `viewer.html` byte for byte
+identical to `dist/ui/viewer.html`, and resolves `ui.resourceUri` from the `_meta.ui` every tool
+declares.
+
+**The gap: we never declare `io.modelcontextprotocol/ui`.** We serve
+`text/html;profile=mcp-app` and put `_meta.ui` on all five tools, so we are an app server in every
+way that matters today — but we do not say so in our capabilities. FreeHand computes a flag from
+exactly that (`self.ui`, commented as *"the server acknowledged the MCP Apps extension in its
+initialize answer"*) and today **nothing consumes it**, which is why this has not bitten. A host
+that starts to gate rendering on that declaration would refuse us while we are serving apps
+perfectly well. Declaring it is the honest answer; it is not declared yet.
+
+
 **FreeHand implements SEP-2640 as a host, and reading it settled two things.** It is the client: it
 detects the extension in a server's capabilities, paginates `skills/list`, fetches by `skills/get`,
 verifies each file's size and SHA-256 against the manifest, refuses a skill declaring no files or
