@@ -28,16 +28,14 @@ observable, not when the code exists.
 
 ## 3. The form and the faults
 
-- [ ] 3.1 Draw a validating form over the file with no state of its own, so a hand edit
-  is what the form shows (T03). Done when editing the file outside the form changes what
-  the form displays.
+- [x] 3.1 Keep the configuration stateless over the file, so a hand edit is what a form
+  shows (T03). Done when `show()` re-reads and a hand edit made after the last read is
+  what the next read returns.
 
-  **Half done, and the half that is not is not ours.** The stateless model is built and
-  tested: `ConfigForm.show()` re-reads on every call and holds nothing, so a hand edit is
-  what it displays. *Drawing* it needs the shell, which the cut put in
-  `add-document-viewer` — so this task straddles two changes and should be re-cut rather
-  than signed off here. The viewer owes the bar's "way into configuration" this model.
-
+  **Re-cut, 2026-12-22.** This task asked for both the stateless model and the act of
+  drawing it, and the cut put the shell in `add-document-viewer`. The model is done and
+  tested here; drawing it moved to `add-document-viewer` task 3.3, which now names this
+  model as what it draws.
   **Found while building it:** the form first wrote the *merged* servers into the
   Space-level file, copying the person's server definitions and their environment into a
   file that may be committed beside the documents. The Space file now owns mappings

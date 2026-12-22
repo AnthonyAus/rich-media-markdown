@@ -36,8 +36,10 @@ observable, not when the code exists.
   document and its place.
 - [ ] 3.2 Show the save state in the bar (T10, T11). Done when it reflects whether the
   document has unsaved changes.
-- [ ] 3.3 Give the bar a way into configuration, over the file rather than a copy of it
-  (T10, T03). Done when a hand edit is what the form shows.
+- [ ] 3.3 Draw the validating form over the configuration file in the bar — the model is
+  `ConfigForm` from `add-configuration`, which holds no state of its own (T10, T03).
+  Moved here from `add-configuration` task 3.1, which asked for the drawing and the model
+  together. Done when a hand edit made outside the form is what the form shows.
 - [ ] 3.4 Add the table-of-contents popup (T10). Done when it opens and jumping moves
   the document.
 - [ ] 3.5 Leave the bar without a search (T09, T10). Done when no search control exists.
