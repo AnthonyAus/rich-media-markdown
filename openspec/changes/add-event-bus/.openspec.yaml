@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-22
+goal: Let a mounted app tell another mounted app something, and keep every event inside
+  the document that produced it
