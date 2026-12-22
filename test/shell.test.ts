@@ -168,7 +168,7 @@ describe("the shell", () => {
     click(dom.window.document.querySelector('[data-role="config"]'));
     await settle();
     expect(drawn).toBe(1);
-    expect(dom.window.document.querySelector(".config-panel")?.hidden).toBe(false);
+    expect((dom.window.document.querySelector(".config-panel") as HTMLElement).hidden).toBe(false);
   });
 
   it("holds exactly the five things, and no search", () => {
