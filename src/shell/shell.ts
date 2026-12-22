@@ -694,6 +694,9 @@ export class Shell {
       this.setMode("view");
       return;
     }
+    // The caret is put in the document as it is written, so there is a place to type before
+    // anyone has clicked in it.
+    editor.focus();
     this.watchFormat(editor);
     // Someone may have asked for View while the editor was being built.
     if (this.mode !== "edit" || this.elements["document"] !== view) {

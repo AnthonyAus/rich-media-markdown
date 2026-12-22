@@ -28,6 +28,8 @@ export interface MilkdownEditor {
   table(kind: TableKind): boolean;
   /** Where the caret is in a table, so the palette knows when to offer them. */
   tableAt(): TablePlace;
+  /** Put the caret in the document, which is the only way a caret is drawn at all. */
+  focus(): void;
   /** Watch the caret. Returns the way to stop watching. */
   onSelectionChange(handler: () => void): () => void;
   /** Show a document, and remember where its blocks came from in it. */
@@ -65,6 +67,12 @@ export async function createMilkdownEditor(host: HTMLElement): Promise<MilkdownE
     formatState: () => editor.action((ctx) => formatState(ctx)),
     table: (kind) => editor.action((ctx) => applyTable(ctx, kind)),
     tableAt: () => editor.action((ctx) => tablePlace(ctx)),
+    focus: () => {
+      // A contenteditable with no focus draws no caret: the blinking line a person expects is the
+      // browser's own, and it is only there once something has the keyboard.
+      const view = editor.action((ctx) => ctx.get(editorViewCtx) as unknown as { focus: () => void });
+      view.focus();
+    },
     onSelectionChange: (handler) => {
       // Milkdown has no event for the caret moving, so the view's own DOM is watched: a palette
       // that only answers when a button is pressed would never say what typing had just applied.

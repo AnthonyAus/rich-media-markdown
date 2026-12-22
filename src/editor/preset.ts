@@ -19,6 +19,7 @@ import { gfm } from "@milkdown/preset-gfm";
 import { withoutGroups } from "@milkdown/utils";
 
 import { ourCodeBlockSchema } from "./code-block.js";
+import { historyPlugin, undoKeysPlugin } from "./history.js";
 import { tableKeys } from "./table-keys.js";
 
 /**
@@ -33,5 +34,14 @@ import { tableKeys } from "./table-keys.js";
 export function commonmarkWithOurCodeBlock() {
   // `$nodeSchema` hands back a pair, the schema and the attribute beside it, which is
   // why the preset's own code block is a pair too. Both belong in the list.
-  return [...withoutGroups(commonmark, "CodeBlock"), ...ourCodeBlockSchema, ...gfm, tableKeys];
+  // History before the parts that change the document, so the memory of it is the first thing
+  // watching: a transaction the history never saw cannot be undone.
+  return [
+    ...withoutGroups(commonmark, "CodeBlock"),
+    ...ourCodeBlockSchema,
+    ...gfm,
+    tableKeys,
+    historyPlugin,
+    undoKeysPlugin,
+  ];
 }

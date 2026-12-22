@@ -142,6 +142,16 @@
     .command-bar .bar-home { margin-inline-end: .6rem; }
       /* Editing is a different act from looking, and the bar says so: the mode is the one
          thing on screen that changes what a click will do to the file. */
+      /* The caret is the browser's own and it blinks by itself; what is ours is that it is visible.
+         In a document being written it is the only mark that says where typing will land, so it is
+         given a colour that survives whatever else the page is doing. */
+      [data-mode="edit"] .document-view,
+      [data-mode="edit"] .document-view [contenteditable="true"] { caret-color: #c00; }
+      [data-mode="edit"] .document-view [contenteditable="true"]:focus {
+        outline: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+        outline-offset: -2px;
+      }
+
       .command-bar[data-mode="edit"] { background: darkred; color: #fff; }
       /* Scoped to the bar's own buttons: the palette is on this line only while the bar is red,
          and a mark that took the strip's white would never be able to say it was applied. */
