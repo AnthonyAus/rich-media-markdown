@@ -116,6 +116,16 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
   our own `code_block` node schema, composed in place of the preset's, reading and
   writing the info string's `meta` alongside `lang` — so the document stays the record,
   T04's encoding stands, and no fork or patched dependency is carried.
+- [How does source editing write back to the Space?](changes/wayfind-enhanced-markdown/tasks.md):
+  a write happens when the person says save and only in edit mode; our own write is
+  recognised by the fingerprint T04 captures; a file that has moved offers a whole-file
+  take-mine-or-theirs choice reviewed before the write; undo is the editor's session
+  history; and writes go through Storage, which says whether a mount may be written.
+- [What does the Workspace Server expose, and how do both roles share one codebase?](changes/wayfind-enhanced-markdown/tasks.md):
+  list-documents and read-one through Storage, search left to the tools that already
+  exist; a markdown reference mounted by tool or by link under one rule, a directory
+  selecting `index.md`; and no guest mode — a View to the harness, a Nested Host to the
+  codeblock apps it frames.
 - [How is the Space defined, and what bounds it?](changes/wayfind-enhanced-markdown/tasks.md):
   one directory declared at launch; `.md` and `.markdown` are Documents; containment
   is FreeHand's `check_within` ported, following no symlink on the way; anything inside
@@ -173,3 +183,7 @@ efforts if the destination is redrawn.
   settled as a later phase behind the inline card.
 - **Writing documents from a chat host** — settled as read-only for the Workspace
   Server; host-side writes are a separate trust decision.
+
+- **A line-by-line merge of a document that has moved underneath.** T11 settled that
+  v1 offers a whole-file take-mine-or-theirs choice with review, and put the merge
+  itself in a later phase.

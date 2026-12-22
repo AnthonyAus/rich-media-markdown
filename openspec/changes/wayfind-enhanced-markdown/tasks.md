@@ -195,6 +195,11 @@ one ticket per session, research tickets excepted.
     3. **The toggle edits the document, not the file.** It saves immediately only
        when the document has no other unsaved changes; otherwise the choice rides
        along with the next save.
+
+       **Refined by T11, 2026-12-22.** A toggle made in view mode does not write at
+       all: it marks the document dirty and waits for an explicit save, and the warning
+       at window close is the moment it can be saved. T11's rule is the one that holds —
+       nothing is written unless someone has said save.
     4. **Writers are the viewer and the source editor.** The Workspace Server never
        writes. When a document cannot be written — read-only, outside the Space,
        or a failed write — the toggle still shows, the choice is kept for the
@@ -448,7 +453,7 @@ one ticket per session, research tickets excepted.
     plain document viewer, since FreeHand's shell is built around a chat session
     and ours is not.
 
-- [ ] 1.11 **T11 — How does source editing write back to the Space?** _(claimed)_
+- [x] 1.11 **T11 — How does source editing write back to the Space?**
   - Type: grilling (HITL). Blocked by: T04, T06.
   - The v1 app edits: a text editor over a Document, writing back into the Space.
     A Codeblock Preference write already touches the file, so editing and
@@ -510,9 +515,24 @@ one ticket per session, research tickets excepted.
     cards re-render live as the source changes, notified through the bus; in edit mode a
     save that finds the source has moved offers a merge, reviewed before the write.
 
-    Two points these answers leave open are asked rather than assumed: whether a
-    **Codeblock Preference** toggled in view mode writes at once or waits, and how much
-    merge is in v1.
+    **Decision.** Resolved 2026-12-22.
+
+    1. **A write happens when the person says save, and only in edit mode.** A change
+       made outside edit mode is not written when the window closes; the operator may be
+       warned, with the chance to toggle edit mode and save first. One rule instead of
+       two: nothing is written unless someone has said so.
+    2. **Our own write is recognised** by the size and mtime fingerprint T04 already
+       captures, so the watcher's echo of it is never mistaken for an outside edit.
+    3. **When the file has moved underneath unsaved edits**, the write is refused and
+       the operator is offered a whole-file *take mine / take theirs* choice, shown side
+       by side before anything is written. A line-by-line merge is a later phase.
+    4. **Undo is the editor's own session history** — milkdown and ProseMirror give it
+       — and it does not survive a reload. Persistent undo is a versioning system, and
+       the Space is presumably under git.
+    5. **Writes go through Storage**, which says whether a mount can be written to, so a
+       read-only mount degrades the editor rather than failing at save time.
+    6. **In view mode cards re-render live as the source changes**, notified through the
+       bus; in edit mode a save that finds the source has moved offers the choice in 3.
 
     **Decision (part 1, settled 2026-12-20).** The use case, in the person's words:
     a document is asked to render; a codeblock references `d2`; the configuration is

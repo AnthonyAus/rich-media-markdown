@@ -86,6 +86,11 @@ _Avoid_: client, shell, container
 This application's other role: the **Space** offered to a chat host as an MCP server.
 _Avoid_: mcp-app server, backend
 
+**Edit Mode**
+The position of this application when the operator may change a **Document** and save
+it. Outside it nothing is written, however much has changed.
+_Avoid_: edit toggle, source mode, write mode
+
 **View**
 This application in the position a chat host mounts it in: the frame a harness holds.
 Being a **View** does not stop it being a **Host** — the two are positions in different
