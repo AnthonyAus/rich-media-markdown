@@ -63,6 +63,11 @@ promised.
   resolved. Shipping an icon that does nothing is worse than omitting it, so the bar
   should carry it only once it can be exercised, or carry it disabled with a stated
   reason.
+- **The editor's serialiser normalises line endings.** Found while building the code
+  block: milkdown writes LF whatever the document held, so a round trip re-flows a CRLF
+  file. The write path must therefore preserve the file's own endings around whatever
+  changed rather than round-tripping the document — which is what T13's byte-fidelity
+  requirement was for.
 - **Crepe is an assembly candidate, not a decision.** T16 named it as where milkdown's
   pieces come together; if it turns out to impose a chrome we cannot live with, the
   fallback is assembling the plugins directly, which costs more and changes nothing

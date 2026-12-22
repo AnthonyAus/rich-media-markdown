@@ -5,17 +5,30 @@ observable, not when the code exists.
 
 ## 1. The editor's code block
 
-- [ ] 1.1 Compose a `code_block` node in place of the preset's, keeping `language`
+- [x] 1.1 Compose a `code_block` node in place of the preset's, keeping `language`
   behaving exactly as before and adding `meta` (T18). Done when the preset's CodeMirror
   view, language picker and preview panel still work on a block.
-- [ ] 1.2 Read an info string's attributes into `meta` on parse (T16, T18). Done when a
+- [x] 1.2 Read an info string's attributes into `meta` on parse (T16, T18). Done when a
   fence carrying an attribute parses with it present.
-- [ ] 1.3 Write `meta` back out on serialise (T18). Done when a render-and-serialise
+- [x] 1.3 Write `meta` back out on serialise (T18). Done when a render-and-serialise
   round trip leaves the attribute in the file.
-- [ ] 1.4 Keep `preserveSource` on for languages we do not model (T18). Done when an
+- [x] 1.4 Keep `preserveSource` on for languages we do not model (T18). Done when an
   unknown language's block round-trips byte for byte.
 - [ ] 1.5 Test the round trip over CRLF, a missing trailing newline, and nested ticks
   inside a four-tick fence (T13, T16). Done when all three survive unchanged.
+
+  **Tested, and one of the three does not survive.** Nested ticks inside a four-tick
+  fence round-trip exactly. A fence ending the file without a newline comes back with
+  the one markdown wants, and nothing else changes. **CRLF does not survive**: milkdown's
+  serialiser writes LF whatever the document held, which `test/editor.test.ts` now records
+  as a known loss rather than a hope.
+
+  That is not a reason to weaken T13's promise. It moves the obligation: a document must
+  not be round-tripped through the editor to save it, because the round trip re-flows
+  every line ending in the file. `add-source-editing` already requires that a write
+  preserve every byte the person did not change, and this is the evidence for why that
+  requirement exists. Until the write path applies the file's own endings around whatever
+  changed, saving a CRLF document would change all of it.
 
 ## 2. The shell
 
