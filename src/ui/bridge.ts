@@ -26,6 +26,9 @@ export interface Postable {
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
 }
 
+/** How long a request waits for an answer before it is refused rather than waited on. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
 export class Bridge {
   private nextId = 1;
   private readonly pending = new Map<
@@ -50,6 +53,14 @@ export class Bridge {
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.target.postMessage(message, "*");
+      // A request nobody answers must fail rather than wait. Ignoring our own echo stopped the
+      // nonsense answer, but it also meant a View whose host never replied would sit there blank,
+      // which is a worse thing to show than the reason.
+      setTimeout(() => {
+        if (!this.pending.has(id)) return;
+        this.pending.delete(id);
+        reject(new Error(`${method} was never answered`));
+      }, REQUEST_TIMEOUT_MS);
     });
   }
 
@@ -95,7 +106,11 @@ export class Bridge {
     const message = data as JsonRpcMessage | null;
     if (message === null || typeof message !== "object" || message.jsonrpc !== "2.0") return;
 
-    if (message.id !== undefined && this.pending.has(message.id)) {
+    // A reply carries an id and **no method**. A message that carries both is a request — and if it
+    // is one we sent, our own posting has come back to us, which happens when `window.parent` is
+    // this window. Answering our own request with it resolved it with `undefined`, and the failure
+    // surfaced far away as "Cannot read properties of undefined (reading 'content')".
+    if (message.id !== undefined && message.method === undefined && this.pending.has(message.id)) {
       const waiting = this.pending.get(message.id)!;
       this.pending.delete(message.id);
       if (message.error) waiting.reject(new Error(message.error.message));
