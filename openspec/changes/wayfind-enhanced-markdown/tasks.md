@@ -512,7 +512,7 @@ one ticket per session, research tickets excepted.
     editor is — a ported or existing component versus something written here —
     with the rich editor out of scope, so the choice must not foreclose it.
 
-- [ ] 1.12 **T12 — How is the spec cut into OpenSpec changes?** _(claimed)_
+- [x] 1.12 **T12 — How is the spec cut into OpenSpec changes?**
   - Type: grilling (HITL). Blocked by: T05, T07, T08, T11.
   - The destination is a set of OpenSpec change proposals, each with specs,
     design and tasks. The decisions now settled have to be cut into changes that
@@ -522,6 +522,41 @@ one ticket per session, research tickets excepted.
     capabilities and which are updates; and the task granularity
     `openspec-apply-change` expects. Stop at the cut — writing the proposals is
     the work after this map, not a ticket on it.
+
+    **Decision.** Resolved 2026-12-22. The seam test: each change can be built and
+    archived without the next existing.
+
+    1. **Six changes, in this order.**
+
+       | Change | Carries | From |
+       | --- | --- | --- |
+       | `add-space-and-storage` | The Space root, containment, the Storage interface, list/read/mount-reference tools | T06, T09 |
+       | `add-configuration` | The two merged files, candidate mappings, fault reporting | T03 |
+       | `add-document-viewer` | The milkdown shell, tree, command bar, view mode, our own `code_block` schema | T10, T16, T18 |
+       | `add-codeblock-apps` | The card, the previews origin, sandboxing, consent, failure states, the chooser and the preference write-back | T02, T04, T05, T07, T08 |
+       | `add-event-bus` | Events between mounted apps | T14, T15 |
+       | `add-source-editing` | Edit mode, the save path, byte fidelity, staleness refusal | T11, T13 |
+
+    2. **`add-space-and-storage` is first because it is the only change whose correctness
+       is fully observable from a command line**: point it at a directory, refuse an escape
+       above the root, list the documents, read one, and resolve a relative reference with
+       `index.md` selected for a directory. No interface is involved.
+    3. **Source editing is last.** The viewer proves we can render a document, and the
+       write path is only dangerous against files that already render correctly — editing a
+       document whose codeblocks misparse means debugging two things at once.
+    4. **Every spec is a new capability.** `openspec/specs/` is empty, so no change is an
+       update to something that exists.
+    5. **Task granularity follows from how the work gets done.** The apply workflow goes
+       task by task, ticks each checkbox in place, and stops to ask when a task is unclear.
+       So: one verifiable behaviour per task, each naming the ticket it came from, phrased
+       so that "done" is observable rather than felt; no scaffolding task without an
+       observable result; every change ends with its own verification task.
+    6. **The dashboard and the comment chat are named as unmapped** in the first
+       proposal, with the room they need stated, rather than carried as placeholder changes.
+       An empty change is noise in the list, and T17 and T19 are open tickets — the map is
+       where undecided work belongs.
+
+    **The cut stops here.** Writing the six proposals is the work after this map.
 - [x] 1.13 **T13 — Is the `app=` attribute inert to the renderers people actually use?**
   - Type: research (AFK). Blocked by: nothing. Feeds T07 and T12.
   - T04 settled the encoding on the strength that a renderer which does not

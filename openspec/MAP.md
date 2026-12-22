@@ -59,6 +59,36 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
   CRLF on the way out; the write path must not, because a document we have re-flowed
   has been changed however carefully its fence was parsed.
 
+## The cut
+
+Six changes, in this order. The seam test: each can be built and archived without the
+next existing. Every spec is a **new** capability — `openspec/specs/` is empty.
+
+| # | Change | Carries | Decided by |
+| --- | --- | --- | --- |
+| 1 | `add-space-and-storage` | The Space root, containment, the Storage interface, list/read/mount-reference tools | T06, T09 |
+| 2 | `add-configuration` | The two merged files, candidate mappings, fault reporting | T03 |
+| 3 | `add-document-viewer` | The milkdown shell, tree, command bar, view mode, our own `code_block` schema | T10, T16, T18 |
+| 4 | `add-codeblock-apps` | The card, the previews origin, sandboxing, consent, failure states, the chooser and the preference write-back | T02, T04, T05, T07, T08 |
+| 5 | `add-event-bus` | Events between mounted apps | T14, T15 |
+| 6 | `add-source-editing` | Edit mode, the save path, byte fidelity, staleness refusal | T11, T13 |
+
+**First, and why.** Change 1 is the only one whose correctness is fully observable from
+a command line — point it at a directory, refuse an escape above the root, list the
+documents, read one, resolve a reference with `index.md` for a directory. No interface.
+
+**Last, and why.** Editing is the write path, and a write path is only dangerous against
+files that already render correctly.
+
+**Task granularity.** One verifiable behaviour per task, each naming the ticket it came
+from, phrased so that done is observable rather than felt; no scaffolding task without an
+observable result; every change ends with its own verification. The apply workflow stops
+and asks when a task is unclear, so a task has to be decidable without re-deriving a
+decision.
+
+**Left unmapped.** The dashboard (T17) and the comment mini-chat (T19) are named in the
+first proposal with the room they need, rather than carried as placeholder changes.
+
 ## Decisions so far
 
 <!-- the index: one line per resolved ticket — the gist, then the task that holds
@@ -124,6 +154,9 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
   recognised by the fingerprint T04 captures; a file that has moved offers a whole-file
   take-mine-or-theirs choice reviewed before the write; undo is the editor's session
   history; and writes go through Storage, which says whether a mount may be written.
+- [How is the spec cut into OpenSpec changes?](changes/wayfind-enhanced-markdown/tasks.md):
+  six changes from the Space outward, each archivable without the next, with editing
+  last because a write path is only dangerous against files that already render.
 - [How does the person choose between a codeblock's candidate apps?](changes/wayfind-enhanced-markdown/tasks.md):
   the control sits in the card's bar beside the language and is there before anything
   mounts; a pair reads as two words while a list collapses to a dropdown; one candidate
