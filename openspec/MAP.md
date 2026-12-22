@@ -13,6 +13,20 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**A codeblock's choice is not persistent** (the person's decision, 2026-12-22). Toggling a
+candidate changes **that card instance and nothing else**: it is not written back into the info
+string, and it does not mark the document dirty. What loads is the default — the first candidate
+the configuration offers for that language, or the one the block names if it names one.
+
+**This reverses part of T08**, which had the toggle mark the document dirty and Save the
+person's to press. The reversal is coherent rather than partial: a choice that is never written
+would make "unsaved changes" a promise the save cannot keep — the person would press Save and
+nothing would change. So the dirty marking goes with the write.
+
+**It also removes a dependency three tasks were waiting on.** The choice was being held pending
+a way to know where a block's source begins in the file; with nothing to write, there is no
+offset needed, and `add-source-editing`'s last task is unaffected.
+
 **We are an MCP server *and* an MCP client** (the person's words, settling a fog entry).
 Towards the harness we are a server with tools and a `ui://` resource. Towards the servers our
 mappings name we are a **client**, because a codeblock's app lives on someone else's server and

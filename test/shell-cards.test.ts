@@ -201,7 +201,7 @@ describe("the chooser in a document", () => {
     expect(element.querySelector("iframe")).toBeNull();
   });
 
-  it("marks the document dirty on a choice, and writes nothing", async () => {
+  it("changes the card without marking the document dirty", async () => {
     const { shell, isDirty } = twoCandidateShell();
     await shell.start();
     await shell.open("index.md");
@@ -210,19 +210,28 @@ describe("the chooser in a document", () => {
     const buttons = shell.cards2[0]!.element.querySelectorAll<HTMLElement>(".chooser-pair button");
     buttons[1]!.click();
 
-    expect(isDirty()).toBe(true);
+    // A choice is not a change to the document, so the document is not dirty — marking it
+    // would be a promise the save cannot keep.
+    expect(isDirty()).toBe(false);
     expect(shell.pendingChoices.get("d2")?.server).toBe("other-app");
-    // Nothing was written: the source is untouched.
     expect(FILES_TWO["index.md"]).toContain("app=isometric-diagram");
   });
 
-  it("names the token the choice will be written as", async () => {
+  it("loads the configuration's default, and moves only that card", async () => {
     const { shell } = twoCandidateShell();
     await shell.start();
     await shell.open("index.md");
-    expect(shell.cards2[0]!.element.dataset["token"]).toBe("app=isometric-diagram");
+    // The default is what loads; nothing was written to make it so.
+    expect(shell.cards2[0]!.element.querySelector("[data-selected]")?.textContent).toBe(
+      "isometric-diagram",
+    );
     shell.cards2[0]!.element.querySelectorAll<HTMLElement>(".chooser-pair button")[1]!.click();
-    expect(shell.cards2[0]!.element.dataset["token"]).toBe("app=other-app");
+    expect(shell.cards2[0]!.element.querySelector("[data-selected]")?.textContent).toBe("other-app");
+    // Reopening starts again from the default: a choice does not travel.
+    await shell.open("index.md");
+    expect(shell.cards2[0]!.element.querySelector("[data-selected]")?.textContent).toBe(
+      "isometric-diagram",
+    );
   });
 
   it("says so when nothing is mapped, in the bar rather than nowhere", async () => {

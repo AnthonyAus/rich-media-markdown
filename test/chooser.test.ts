@@ -80,25 +80,16 @@ describe("the chooser", () => {
     expect(picked.map((c) => c.server)).toEqual(["openflowkit"]);
   });
 
-  it("writes the choice as a bare key=value token, which the parser keeps", () => {
+  it("shows the default as chosen when nothing has been picked", () => {
     const element = card();
-    const chooser = drawChooser({
-      card: element,
-      language: "d2",
-      candidates: TWO,
-      chosen: TWO[1],
-      onChoose: () => {},
-    });
-    // T13's finding: the info string after the language survives, so this is where it goes.
-    expect(chooser.token).toBe("app=openflowkit");
-    // One `key=value`, no whitespace: a token the info string can carry and our parser keeps.
-    expect(chooser.token.match(/=/)).toHaveLength(1);
-    expect(chooser.token).not.toMatch(/\s/);
+    drawChooser({ card: element, language: "d2", candidates: TWO, chosen: TWO[0], onChoose: () => {} });
+    // The configuration's default is what loads; nothing is written to make it so.
+    expect(chosenFrom(element)).toEqual(["isometric"]);
   });
 
   it("says when nothing is mapped, and names the fix", () => {
     const element = card();
-    const chooser = drawChooser({
+    drawChooser({
       card: element,
       language: "d2",
       candidates: [],
@@ -108,13 +99,11 @@ describe("the chooser", () => {
     expect(element.dataset["unmapped"]).toBe("true");
     expect(element.querySelector(".chooser-none")?.textContent).toBe("no app mapped");
     expect(element.querySelector(".chooser-fix")?.textContent).toContain("markdown-mcp.json");
-    expect(chooser.token).toBe("");
   });
 
-  it("writes nothing when there is nothing to choose between", () => {
+  it("marks the chosen one when the block named it", () => {
     const element = card();
-    expect(
-      drawChooser({ card: element, language: "d2", candidates: ONE, chosen: ONE[0], onChoose: () => {} }).token,
-    ).toBe("");
+    drawChooser({ card: element, language: "d2", candidates: TWO, chosen: TWO[1], onChoose: () => {} });
+    expect(chosenFrom(element)).toEqual(["openflowkit"]);
   });
 });

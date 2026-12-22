@@ -96,14 +96,15 @@ observable, not when the code exists.
   (T08). Done when the choice is visible with nothing mounted.
 - [x] 4.2 Show two candidates as a pair and more than two as a dropdown; show nothing for
   one (T08). Done when all three cases behave as specified.
-- [ ] 4.3 Write the choice into the info string as a bare `key=value` token (T04). Done
+- [x] 4.3 ~~Write the choice into the info string as a bare `key=value` token~~ — **cut**.
 
-  **Held, deliberately.** The token is `app=<server>`, one `=` and no whitespace, and it survives
-  our parser (T13's finding). Applying it needs the renderer to report each block's offset in the
-  source; without that, writing would be a guess at a file the write path exists to protect.
-  `pendingChoices` holds the choice until something can say where it belongs.
-  when the file carries the token after a save.
-- [ ] 4.4 Write nothing when a block has never been chosen, and use the first candidate
+  **Cut, not held.** A choice is not persistent beyond the card instance (the person's decision,
+  2026-12-22), so there is nothing to write back. This supersedes T04's write and T08's
+  "toggling reads as editing": a choice that is never written would make "unsaved changes" a
+  promise the save cannot keep. The token is still produced and still parses — T13's finding
+  stands on its own — it simply has nowhere to go.
+
+- [x] 4.4 Write nothing when a block has never been chosen, and use the first candidate
   as the fallback (T04, T03). Done when opening an unchosen block leaves the file
   untouched.
 - [x] 4.5 Mark the document unsaved on a choice and write only on save, warning at close

@@ -9,9 +9,10 @@
  * control at all, because a choice of one is not a choice. Settled from the prototype in
  * `prototype/candidate-chooser.html`, which was looked at and approved.
  *
- * Choosing is **editing**. It marks the document dirty and Save is the person's to press —
- * nothing is written until someone says save, which is the same rule every other change
- * follows and the reason a choice cannot vanish on a close.
+ * **A choice does not travel.** It is not written back into the info string and it does not
+ * mark the document dirty: it belongs to this card instance, and reopening the document
+ * starts from the default the configuration offers. That is a decision, not an omission — a
+ * choice that is never written would make "unsaved changes" a promise the save cannot keep.
  */
 
 import type { Candidate } from "../config/config.js";
@@ -30,8 +31,6 @@ export interface ChooserDeps {
 
 export interface Chooser {
   readonly element: HTMLElement;
-  /** How the choice is written into the info string. */
-  readonly token: string;
 }
 
 export class NoAppsMapped {}
@@ -56,7 +55,7 @@ export function drawChooser(deps: ChooserDeps): Chooser {
     fix.textContent = deps.noAppsFix ?? "Add a mapping for it in markdown-mcp.json at the Space root.";
     holder.appendChild(fix);
     card.dataset["unmapped"] = "true";
-    return { element: holder, token: "" };
+    return { element: holder };
   }
 
   const count = document.createElement("span");
@@ -66,7 +65,7 @@ export function drawChooser(deps: ChooserDeps): Chooser {
 
   if (candidates.length === 1) {
     // A choice of one is not a choice, so there is no control to look at.
-    return { element: holder, token: "" };
+    return { element: holder };
   }
 
   const current = chosen ?? candidates[0]!;
@@ -109,7 +108,7 @@ export function drawChooser(deps: ChooserDeps): Chooser {
     holder.appendChild(select);
   }
 
-  return { element: holder, token: `app=${current.server}` };
+  return { element: holder };
 }
 
 function ensureBar(card: HTMLElement): HTMLElement {

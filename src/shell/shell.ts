@@ -302,7 +302,6 @@ export class Shell {
         noAppsFix: unmapped?.fix,
         onChoose: (candidate) => this.choose(element, language, candidate),
       });
-      element.dataset["token"] = chooser.token;
 
       if (unmapped !== undefined) {
         const note = el(element, "p", "unmapped");
@@ -338,19 +337,23 @@ export class Shell {
    * alone rather than silently replaced — the block asked for a thing and we say so.
    */
   /**
-   * A choice was made. It marks the document dirty and nothing more: **choosing is editing**,
-   * and Save is the person's to press. Nothing is written here, and nothing is written on a
-   * close either — the same rule every other change follows.
+   * A choice was made, and it belongs to **this card and no further**.
+   *
+   * It is not written back to the info string and it does not mark the document dirty. Both
+   * follow from the same decision: a choice that is not written is not a change to the
+   * document, and marking one dirty would be a promise the save cannot keep — the person would
+   * press Save and nothing would change.
+   *
+   * What loads is the default: the first candidate the configuration offers for that language,
+   * or the one the block names if it names one.
    */
   private choose(element: HTMLElement, language: string, candidate: Candidate): void {
     element.dataset["chosenServer"] = candidate.server;
-    element.dataset["token"] = `app=${candidate.server}`;
     this.choices.set(language, candidate);
-    this.deps.setUnsavedEdits(true);
     this.updateSaveState();
   }
 
-  /** What the person has chosen since the document was opened, by language. */
+  /** What has been chosen on the cards since the document was opened, by language. */
   get pendingChoices(): ReadonlyMap<string, Candidate> {
     return this.choices;
   }
