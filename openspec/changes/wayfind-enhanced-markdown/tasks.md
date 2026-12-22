@@ -569,7 +569,7 @@ one ticket per session, research tickets excepted.
     focusing or expanding does; and who renders it, since `rich-media-dashboard` is a
     built-in renderer rather than a mapped **Codeblock App** — the first of its kind
     here, so T07's card and this variant have to agree on what a codeblock is.
-- [ ] 1.18 **T18 — Where does the Codeblock Preference live now?**
+- [ ] 1.18 **T18 — Where does the Codeblock Preference live now?** _(claimed)_
   - Type: grilling (HITL). Blocked by: nothing. Refines T04; feeds T12.
   - T16 found that milkdown's code block node holds one attribute, `language`; it
     reads only mdast's `lang` and writes only `lang` back, so an `app=<name>` token in
