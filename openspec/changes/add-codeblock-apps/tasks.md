@@ -5,21 +5,34 @@ observable, not when the code exists.
 
 ## 1. The previews origin
 
-- [ ] 1.1 Serve an app's bytes from a host-controlled endpoint on the previews origin,
+- [x] 1.1 Serve an app's bytes from a host-controlled endpoint on the previews origin,
   on an origin that differs from the host's (T05). Done when the frame's origin is not
   the host's.
-- [ ] 1.2 Set Content-Security-Policy on the response from the server rather than in the
+- [x] 1.2 Set Content-Security-Policy on the response from the server rather than in the
   document (T05, T02). Done when the headers are present on the wire and the document
   carries none of its own.
-- [ ] 1.3 Apply the restrictive default policy: no connections, no objects, scripts and
+- [x] 1.3 Apply the restrictive default policy: no connections, no objects, scripts and
   styles only from itself (T05, T02). Done when an ungranted connection attempt is
   blocked.
-- [ ] 1.4 Port FreeHand's CSP composer from `html_preview.py`, with attribution (T01,
+- [x] 1.4 Port FreeHand's CSP composer from `html_preview.py`, with attribution (T01,
   T05). Done when declared domains produce the policy and undeclared ones do not appear.
-- [ ] 1.5 Refuse a resource above 5 MiB and report it on the card (T05). Done when an
+- [x] 1.5 Refuse a resource above 5 MiB and report it on the card (T05). Done when an
   oversized resource is refused with the reason.
-- [ ] 1.6 Serve an app's own assets from its own origin and report a missing asset on the
+- [x] 1.6 Serve an app's own assets from its own origin and report a missing asset on the
   card (T05). Done when a missing asset is named on the card.
+
+  **Done for the origin; the card's part waits for cards.** `src/preview/server.ts` is a second
+  listener on the same process (the person's decision, recorded in `openspec/MAP.md`), on an
+  operating-system-chosen port, and `src/preview/csp.ts` is FreeHand's composer ported with
+  attribution. `test/preview.test.ts` proves the policy arrives as a **header** and the document
+  carries none of its own; that an app declaring nothing gets `default-src 'none'`,
+  `frame-src 'none'` and `base-uri 'none'` rather than an open door; that a declared domain
+  carrying a quote, semicolon or wildcard is **dropped rather than escaped**; that an app above
+  5 MiB is refused with the size named; and that a missing asset is named in the response.
+  A grant dies with its card and a reused one is refused.
+
+  What is *not* done is the second half of 1.6 and of 1.5: reporting a missing asset **on the
+  card**, and refusing an oversized one **on the card**. There are no cards until group 2.
 
 ## 2. Mounting
 

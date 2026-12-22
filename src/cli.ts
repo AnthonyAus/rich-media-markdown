@@ -9,6 +9,7 @@ import path from "node:path";
 import { Space, SpaceError } from "./space/space.js";
 import { FilesystemStorage } from "./storage/filesystem.js";
 import { createServer } from "./server/tools.js";
+import { PreviewsOrigin } from "./preview/server.js";
 
 /**
  * What was typed. The shape is `rich-media markdown mcp <directory>`, with flags before
@@ -31,7 +32,7 @@ function parseArguments(argv: string[]): Arguments {
   return { words, directory: directory[directory.length - 1] };
 }
 
-function main(argv: string[]): number {
+async function main(argv: string[]): Promise<number> {
   const parsed = parseArguments(argv);
   const [role, transport] = parsed.words;
 
@@ -57,9 +58,33 @@ function main(argv: string[]): number {
     }
     throw error;
   }
+  // The previews origin is a second listener on this same process, not a second program.
+  // An app mounted in a card must be served from an origin that differs from ours, with a
+  // policy set on the response; that listener is where such a document comes from.
+  const previews = new PreviewsOrigin();
+  const origin = await previews.start();
+  // stdout belongs to the protocol. An operator reading a log can still see where it is.
+  process.stderr.write(`Previews origin: ${origin}\n`);
+
   const server = createServer({ space, storage: new FilesystemStorage(space) });
-  void server.connect(new StdioServerTransport());
+  const transportClosed = server.connect(new StdioServerTransport());
+
+  const onSignal = () => {
+    void previews.close();
+    process.exit(0);
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+
+  // A stdio server that outlives its host holds a port for nothing. When the transport
+  // closes, the listener goes with it.
+  void transportClosed.finally(() => {
+    previews.close();
+  });
+
   return 0;
 }
 
-process.exitCode = main(process.argv);
+void main(process.argv).then((code) => {
+  process.exitCode = code;
+});

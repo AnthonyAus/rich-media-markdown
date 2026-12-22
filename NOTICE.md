@@ -33,3 +33,11 @@ FreeHand's licence:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+
+## `src/preview/`
+
+`composePolicy` in `src/preview/csp.ts`, and the grant-per-mount structure of
+`src/preview/server.ts`, derive from `html_preview.py` in Microsoft FreeHand
+(<https://github.com/microsoft/FreeHand>), MIT licensed. The policy structure — declared
+domains plus a floor of `'none'`, and a check that a declared domain cannot end the directive
+it lands in — is FreeHand's, ported as it stands.

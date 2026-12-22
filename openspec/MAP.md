@@ -13,6 +13,13 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**The previews origin is a second listener on the same process** (decided by the person, not
+assumed by me). `rich-media` opens it beside the stdio server rather than being a second
+program, on a port it is given by the operating system, and reports where it is on **stderr** —
+stdout belongs to the protocol. When the host disconnects the listener closes with it: an early
+version held the port open after its host went away, which a spawned-process test caught and a
+reading of the code did not.
+
 **A Space resolves its own name.** On macOS `/var` is a link to `/private/var`, and a Space
 named through the link while its paths came out through the target refused *every* reference
 as outside itself — found by running the server over a temporary directory rather than by
