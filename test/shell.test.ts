@@ -184,7 +184,10 @@ describe("the shell", () => {
   it("holds the things it settled on, and no search", () => {
     // T10 settled five: mode, save, config, toc, comment. Full screen is a sixth, asked for later,
     // and it amends that rather than quietly widening it — the count is the point of the test.
-    expect(shell.commandBarContents()).toHaveLength(6);
+    // Back and home are two more, asked for after a Space was explored through links: they are the
+    // ways out of a document you reached by clicking, and they sit in front of the other eight.
+    expect(shell.commandBarContents()).toHaveLength(8);
+    expect(shell.commandBarContents().slice(0, 2)).toEqual(["bar-back", "bar-home"]);
     expect(shell.hasSearch()).toBe(false);
     expect(dom.window.document.querySelector(".command-bar input")).toBeNull();
   });
@@ -215,12 +218,14 @@ describe("the shell", () => {
   });
 
   it("says which way the control goes, so full screen is a state and not a moment", () => {
+    // The control is a mark now, so the way it goes is carried by its name: an icon cannot say
+    // whether pressing it fills the screen or empties it.
     shell.setFullScreen(true);
     const button = dom.window.document.querySelector('[data-role="fullscreen"]');
-    expect(button?.textContent).toBe("Close");
+    expect(button?.getAttribute("aria-label")).toBe("Close");
     expect(button?.getAttribute("aria-pressed")).toBe("true");
     shell.setFullScreen(false);
-    expect(button?.textContent).toBe("Full screen");
+    expect(button?.getAttribute("aria-label")).toBe("Full screen");
   });
 
   it("switches modes over the same document", async () => {
@@ -236,7 +241,7 @@ describe("the shell", () => {
 
   it("shows the save control, and says when there is something unsaved", async () => {
     const state = dom.window.document.querySelector('[data-role="save"]');
-    expect(state?.textContent).toBe("Save");
+    expect(state?.getAttribute("aria-label")).toBe("Save");
     expect(state?.getAttribute("aria-disabled")).toBe("true");   // nothing to save yet
     shell.setMode("edit");
     // The editor is built rather than drawn, so there is a moment where it is not there yet.
@@ -246,7 +251,7 @@ describe("the shell", () => {
     // Typing makes something worth saving, and the control says so. An event that bubbles
     // from where the caret is, which is what typing produces.
     editor.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-    expect(state?.textContent).toBe("Save (unsaved)");
+    expect(state?.getAttribute("aria-label")).toBe("Save (unsaved)");
     expect(state?.getAttribute("aria-disabled")).toBe("false");
   });
 

@@ -88,6 +88,9 @@ function giveHeadingsIds(container: HTMLElement): RenderedHeading[] {
     const heading = element as HTMLElement;
     const id = `h-${headings.length}`;
     heading.id = id;
+    // A link written `#domain-map` names the heading by its words, not by the id this shell gave
+    // it, so both are carried: the id for the table of contents, the slug for whoever linked here.
+    heading.dataset["slug"] = slugOf(heading.textContent ?? "");
     headings.push({
       level: Number(heading.tagName.slice(1)),
       text: heading.textContent ?? "",
@@ -95,6 +98,18 @@ function giveHeadingsIds(container: HTMLElement): RenderedHeading[] {
     });
   }
   return headings;
+}
+
+/**
+ * The name a markdown link gives a heading: lowercased, punctuation gone, spaces as dashes. The
+ * same rule GitHub applies, and the reason is that a document's own links are written against it.
+ */
+function slugOf(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "-");
 }
 
 /**

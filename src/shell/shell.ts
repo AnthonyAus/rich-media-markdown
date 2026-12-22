@@ -10,6 +10,7 @@ import type { Candidate, Configuration } from "../config/config.js";
 import { chooseCandidate, candidatesFor } from "../config/choice.js";
 import type { Fault } from "../config/faults.js";
 import { drawChooser } from "./chooser.js";
+import { drawIcon, type IconName } from "./icons.js";
 import { Card } from "../mount/card.js";
 import { Mounter, type ObserverFactory } from "../mount/mounter.js";
 import { ConsentLedger } from "../mount/consent.js";
@@ -95,6 +96,13 @@ export class Shell {
   private editor?: MilkdownEditor | undefined;
   /** The version this document was read as, which a save is checked against. */
   private readAs?: { size: number; mtimeMs: number } | undefined;
+  /**
+   * The document the View was opened on, which "return to home" goes back to.
+   *
+   * It is the first document opened and never changes after that: following links, going back and
+   * editing all move away from it, and the whole point of the control is that it does not.
+   */
+  private home?: string | undefined;
   private readonly elements: Record<string, HTMLElement | undefined> = {};
 
   constructor(private readonly deps: ShellDeps) {
@@ -152,26 +160,53 @@ export class Shell {
     root.innerHTML = "";
     const bar = el(root, "div", "command-bar");
     this.elements["command-bar"] = bar;
-    this.elements["mode"] = button(bar, "mode", "View", () =>
-      this.setMode(this.mode === "view" ? "edit" : "view"),
+    // Where you have been comes first: a Space explored through links is a place with no way out
+    // of it otherwise, and a document reached by clicking is a document you have to find again.
+    this.elements["back"] = button(
+      bar,
+      "back",
+      "Back to the document you came from",
+      () => this.back(),
+      "arrow-left",
     );
-    this.elements["save"] = button(bar, "save", "Save", () => void this.saveCurrent());
+    this.elements["home"] = button(
+      bar,
+      "home",
+      "Return to the document this was opened at",
+      () => this.goHome(),
+      "house",
+    );
+    this.elements["mode"] = button(bar, "mode", "Edit", () =>
+      this.setMode(this.mode === "view" ? "edit" : "view"),
+    "pencil");
+    this.elements["save"] = button(bar, "save", "Save", () => void this.saveCurrent(), "save");
     this.elements["save"].setAttribute("aria-disabled", "true");
     // Leaving the edit and throwing it away is a different act from saving, and it needs its
     // own control: without one, the only way out of an edit is to save it.
-    this.elements["abort"] = button(bar, "abort", "Abort", () => this.abortEditing());
+    this.elements["abort"] = button(bar, "abort", "Abort the edit", () => this.abortEditing(), "x");
     this.elements["abort"].hidden = true;
     this.elements["config"] = button(bar, "config", "Configure", () => {
       this.toggle("config-panel");
       this.deps.drawConfiguration?.();
-    });
-    this.elements["toc"] = button(bar, "toc", "Contents", () => this.toggle("toc-panel"));
-    this.elements["fullscreen"] = button(bar, "fullscreen", "Full screen", () =>
-      this.toggleFullScreen(),
+    }, "layout-grid");
+    this.elements["toc"] = button(bar, "toc", "Contents", () => this.toggle("toc-panel"), "list");
+    this.elements["fullscreen"] = button(
+      bar,
+      "fullscreen",
+      "Full screen",
+      () => this.toggleFullScreen(),
+      "presentation",
     );
-    this.elements["comment"] = button(bar, "comment", "Comment", () => this.startComment());
+    this.elements["comment"] = button(
+      bar,
+      "comment",
+      "Comment",
+      () => this.startComment(),
+      "message-square",
+    );
     this.elements["comment"].setAttribute("aria-disabled", "true");
     this.elements["comment"].title = "The comment mini-chat is not decided yet (T19).";
+    this.setMode("view");
     const body = el(root, "div", "body");
     this.elements["tree"] = el(body, "nav", "tree");
     const pane = el(body, "main", "document");
@@ -182,9 +217,12 @@ export class Shell {
     this.elements["toc-panel"].hidden = true;
   }
 
-  /** The five things the bar holds, in order. Search is not among them. */
+  /**
+   * The things the bar holds, in order: two to get back out by, then the six it settled on.
+   * Search is not among them.
+   */
   commandBarContents(): string[] {
-    return ["mode", "save", "config", "toc", "fullscreen", "comment"].map(
+    return ["back", "home", "mode", "save", "config", "toc", "fullscreen", "comment"].map(
       (key) => this.elements[key]?.className ?? "",
     );
   }
@@ -232,7 +270,9 @@ export class Shell {
     const button = this.elements["fullscreen"];
     if (!button) return;
     button.dataset["mode"] = on ? "fullscreen" : "inline";
-    button.textContent = on ? "Close" : "Full screen";
+    // An icon says nothing about which way the control goes, so the name does: the same icon,
+    // called "Close" once the View fills the screen.
+    name(button, on ? "Close" : "Full screen");
     button.setAttribute("aria-pressed", String(on));
   }
 
@@ -294,8 +334,10 @@ export class Shell {
       this.showNotice(String(error));
       return;
     }
+    if (this.home === undefined) this.home = relativePath;
     if (options.replace) this.history.push(relativePath);
     else this.history.push(relativePath);
+    this.updateNavState();
     this.readAs = this.deps.versionOf?.(relativePath);
     this.text = text;
     this.rendered = this.deps.render(text);
@@ -315,7 +357,18 @@ export class Shell {
    */
   private async follow(target: string | undefined, containingDocument: string): Promise<void> {
     if (target === undefined) return;
-    if (/^[a-z][a-z0-9+.-]*:/i.test(target) && !target.startsWith("skill://")) {
+    // A link may name a section, and a section is not a document: `#rule` is the document you are
+    // reading, `procedure.md#step` is another document's part. The path is what the Space resolves
+    // and the section is what the page scrolls to, and asking the Space about `#step` would be
+    // asking it for a file that does not exist.
+    const cut = target.indexOf("#");
+    const path = cut === -1 ? target : target.slice(0, cut);
+    const section = cut === -1 ? undefined : target.slice(cut + 1);
+    if (path === "") {
+      if (section !== undefined && section.length > 0) this.scrollToFile(section);
+      return;
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(path) && !path.startsWith("skill://")) {
       // A link out of the Space is a browser's job, and this page is in an iframe a host put here.
       this.showNotice(`"${target}" is outside this Space, so it is not opened here.`);
       return;
@@ -325,12 +378,31 @@ export class Shell {
       this.showNotice("This Space cannot say where that link goes.");
       return;
     }
-    const resolved = await resolve(target, containingDocument);
+    const resolved = await resolve(path, containingDocument);
     if (resolved === undefined) {
       this.showNotice(`The link "${target}" was refused.`);
       return;
     }
-    void this.open(resolved);
+    await this.open(resolved);
+    if (section !== undefined && section.length > 0) this.scrollToFile(section);
+  }
+
+  /**
+   * Bring a section into view, by the id it was given or by the words a link to it would use.
+   *
+   * Asked for a section that is not there, this says so. A click that lands nowhere reads as a
+   * link that was never wired, and the difference is worth a sentence.
+   */
+  private scrollToFile(section: string): void {
+    const view = this.elements["document"];
+    if (!view) return;
+    for (const element of Array.from(view.querySelectorAll<HTMLElement>("[id], [data-slug]"))) {
+      if (element.id === section || element.dataset["slug"] === section) {
+        element.scrollIntoView?.({ block: "start" });
+        return;
+      }
+    }
+    this.showNotice(`This document has no section called "${section}".`);
   }
 
   /**
@@ -358,6 +430,27 @@ export class Shell {
     if (path !== undefined) void this.open(path, { replace: true });
   }
 
+  /**
+   * Back to the document the View was opened on.
+   *
+   * Not `history` at position zero: the history is what has been followed *in this session*, and
+   * a Space opened on one document and explored through a dozen links has a home the history
+   * cannot answer for once it has been rewritten by following links.
+   */
+  goHome(): void {
+    const home = this.home;
+    if (home === undefined || home === this.currentDocument) return;
+    void this.open(home);
+  }
+
+  /** Which ways out are open. A control that does nothing reads as a broken control. */
+  private updateNavState(): void {
+    const back = this.elements["back"];
+    if (back) back.setAttribute("aria-disabled", String(!this.history.canGoBack));
+    const home = this.elements["home"];
+    if (home) home.setAttribute("aria-disabled", String(this.home === this.currentDocument));
+  }
+
   forward(): void {
     const path = this.history.forward();
     if (path !== undefined) void this.open(path, { replace: true });
@@ -366,7 +459,12 @@ export class Shell {
   setMode(mode: Mode): void {
     this.mode = mode;
     const toggle = this.elements["mode"];
-    if (toggle) toggle.textContent = mode === "view" ? "View" : "Edit";
+    // The control is named for what a click will do, not for the mode already showing: a button
+    // called "View" while the View is showing reads as a label rather than as a way out.
+    if (toggle) {
+      name(toggle, mode === "view" ? "Edit" : "View");
+      drawIcon(toggle, mode === "view" ? "pencil" : "eye");
+    }
     this.elements["document"]?.setAttribute("data-mode", mode);
     const bar = this.elements["command-bar"];
     bar?.setAttribute("data-mode", mode);
@@ -530,7 +628,9 @@ export class Shell {
     const state = this.elements["save"];
     if (!state) return;
     const dirty = this.dirty || this.deps.hasUnsavedEdits();
-    state.textContent = dirty ? "Save (unsaved)" : "Save";
+    // The icon does not say whether there is something to save, so the name does — and it is the
+    // name a screen reader reads, which is the one place a disk icon cannot carry it.
+    name(state, dirty ? "Save (unsaved)" : "Save");
     state.dataset["dirty"] = String(dirty);
     state.setAttribute("aria-disabled", String(!dirty));
   }
@@ -685,11 +785,29 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/** A bar control: named by what it does, styled by what it looks like. */
-function button(parent: HTMLElement, role: string, label: string, onClick: () => void): HTMLButtonElement {
+/**
+ * A bar control: an icon, and the words in its name rather than beside it.
+ *
+ * The name is the accessible name *and* the tooltip, so a control that is only a mark still says
+ * what it does to anyone who hovers it or reads it aloud.
+ */
+function button(
+  parent: HTMLElement,
+  role: string,
+  label: string,
+  onClick: () => void,
+  icon: IconName,
+): HTMLButtonElement {
   const node = el(parent, "button", `bar-${role}`);
-  node.textContent = label;
   node.dataset["role"] = role;
+  name(node, label);
+  drawIcon(node, icon);
   node.addEventListener("click", onClick);
   return node;
+}
+
+/** Say what a control is, in the two places a mark cannot say it. */
+function name(control: HTMLElement, label: string): void {
+  control.setAttribute("aria-label", label);
+  control.title = label;
 }

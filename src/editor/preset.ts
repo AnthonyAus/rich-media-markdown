@@ -15,12 +15,23 @@
  */
 
 import { commonmark } from "@milkdown/preset-commonmark";
+import { gfm } from "@milkdown/preset-gfm";
 import { withoutGroups } from "@milkdown/utils";
 
 import { ourCodeBlockSchema } from "./code-block.js";
+import { tableKeys } from "./table-keys.js";
 
+/**
+ * What the editor is made of: commonmark with our code block in the preset's place, and
+ * the GitHub-flavoured additions beside it.
+ *
+ * The additions are a separate array rather than part of `commonmark`, and `gfm` does not
+ * carry commonmark with it — it borrows two schemas from it and adds the table, the task
+ * list, strikethrough, the autolink and the footnote. A document written for GitHub has
+ * tables in it, and a table shown as the pipe characters that wrote it is not the document.
+ */
 export function commonmarkWithOurCodeBlock() {
   // `$nodeSchema` hands back a pair, the schema and the attribute beside it, which is
   // why the preset's own code block is a pair too. Both belong in the list.
-  return [...withoutGroups(commonmark, "CodeBlock"), ...ourCodeBlockSchema];
+  return [...withoutGroups(commonmark, "CodeBlock"), ...ourCodeBlockSchema, ...gfm, tableKeys];
 }
