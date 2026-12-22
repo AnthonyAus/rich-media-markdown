@@ -91,6 +91,15 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
   their own assets; a grant per mounted card; capped twice at 5 MiB provisionally;
   `viewState` not advertised; and a card that stays mounted until the document goes.
 
+- [Does milkdown preserve the document?](changes/wayfind-enhanced-markdown/tasks.md):
+  no — its code block node holds one attribute, reads only mdast's `lang` and writes
+  only `lang` back, so an `app=` token in the info string is discarded on the way in
+  and could not be written back. Raw HTML does survive verbatim, and milkdown's own
+  `preserveSource` reuses untouched blocks' text.
+- [Where does the Codeblock Preference live now?](changes/wayfind-enhanced-markdown/tasks.md):
+  our own `code_block` node schema, composed in place of the preset's, reading and
+  writing the info string's `meta` alongside `lang` — so the document stays the record,
+  T04's encoding stands, and no fork or patched dependency is carried.
 - [How is the Space defined, and what bounds it?](changes/wayfind-enhanced-markdown/tasks.md):
   one directory declared at launch; `.md` and `.markdown` are Documents; containment
   is FreeHand's `check_within` ported, following no symlink on the way; anything inside

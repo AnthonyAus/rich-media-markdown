@@ -36,6 +36,11 @@ The record of a **Codeblock**'s **Active Codeblock App**, kept in the document i
 rather than beside it.
 _Avoid_: setting, config entry, sticky state
 
+**Codeblock Meta**
+The part of a **Codeblock**'s info string after its language — where a **Codeblock
+Preference** is written. An editor that reads only the language loses it.
+_Avoid_: attributes, options, flags
+
 ## The bus
 
 **Event Bus**

@@ -210,8 +210,11 @@ one ticket per session, research tickets excepted.
     **Invalidated in part, 2026-12-22.** T16 found that milkdown drops the info
     string's `meta` on parse and writes only `lang` back, so this encoding cannot
     survive a round trip through the editor. Everything else in this decision stands —
-    who writes, when, and how a write is made safe — and T18 decides where the
-    preference lives instead.
+    who writes, when, and how a write is made safe.
+
+    **Resolved by T18, 2026-12-22.** T18 chose our own `code_block` node schema, which
+    reads and writes the info string's `meta` as well as its `lang`. The encoding is
+    unchanged, so nothing is migrated and the document remains the record.
 
     **Handed on.** T03 must give a language's candidates a stable order, since the
     first is the fallback; T07 owns what renders before a choice exists; T08 the
@@ -569,7 +572,7 @@ one ticket per session, research tickets excepted.
     focusing or expanding does; and who renders it, since `rich-media-dashboard` is a
     built-in renderer rather than a mapped **Codeblock App** — the first of its kind
     here, so T07's card and this variant have to agree on what a codeblock is.
-- [ ] 1.18 **T18 — Where does the Codeblock Preference live now?** _(claimed)_
+- [x] 1.18 **T18 — Where does the Codeblock Preference live now?**
   - Type: grilling (HITL). Blocked by: nothing. Refines T04; feeds T12.
   - T16 found that milkdown's code block node holds one attribute, `language`; it
     reads only mdast's `lang` and writes only `lang` back, so an `app=<name>` token in
@@ -592,6 +595,34 @@ one ticket per session, research tickets excepted.
     its own fixtures include `code-block.md` and `many-code-blocks.md`. So an untouched
     fence survives a load and save with its info string intact — but the moment anyone
     edits that block, including milkdown's language picker, it is re-serialised and the
+    **Decision.** Resolved 2026-12-22: **our own node schema**, chosen over a fork, a
+    patched dependency and an upstream pull request. The document stays the record,
+    T04's `app=<name>` encoding stands unchanged, and nothing between us and milkdown
+    has to be carried forever.
+
+    1. **Compose the preset rather than use it.** `preset-commonmark`'s
+       `composed/schema.ts` imports every schema individually and bundles them, their
+       `codeBlockSchema` included — so two plugins defining `code_block` would collide.
+       We re-compose: take the nodes and marks we want from the preset, which it
+       re-exports, and supply our own `code_block` in place of theirs.
+    2. **Additive, not a replacement.** Our schema keeps `language` with identical
+       semantics and adds `meta` beside it, so milkdown's code block component — the
+       CodeMirror view, the language picker, the preview panel — keeps working. We own
+       `parseMarkdown` (read `lang` *and* `meta`) and `toMarkdown` (write both), plus
+       the input rule and the create command, since the preset's belong to their schema.
+    3. **The language picker stops being a threat.** It writes `language` only, so a
+       person changing `d2` to `python` leaves the `app=` attribute untouched; and when
+       the language is no longer a mapped one, T04's decision 6 already covers it — the
+       attribute is left alone and the codeblock shows as unavailable.
+    4. **Nothing to migrate.** The encoding is unchanged, so a preference written
+       before this decision is the same bytes it always was.
+    5. **`preserveSource` stays on** for the blocks we do not model — GFM tables and
+       the like — where reusing the loaded source is still the faithful thing to do.
+
+    **The cost, named.** We own code block fidelity across milkdown versions: an
+    upgrade can break our composition, and nothing upstream will notice for us. So the
+    schema and its two runners get tests of our own, and the composition is the first
+    thing T12 has to say anything about.
     meta is gone. A safety net, not a fix.
   - If (a) is chosen, the patch is small and located: `preset-commonmark`'s
     `node/code-block.ts` takes a `meta` attribute, reads `node.meta` on parse and passes
