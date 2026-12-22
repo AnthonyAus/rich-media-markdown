@@ -53,6 +53,14 @@ one ticket per session, research tickets excepted.
     copyright for anything vendored. `file-icons.js` (Apache-2.0) is the app
     shell's question, not this one.
 
+    **Superseded in part, 2026-12-22.** The person chose **milkdown**
+    (`@milkdown/core` 7.x) to render and edit the document, so `md.js` is *not*
+    ported as a renderer — two renderers for one document would be two opinions about
+    what it looks like, and that would show as content moving when the mode changes.
+    The other three verdicts stand: the bridge's protocol with its transport rewritten,
+    the previews origin's design in Node, and FreeHand's MCP client left behind for the
+    official SDK. T16 asks what milkdown costs in return.
+
 - [x] 1.2 **T02 — What does a host owe an MCP application, and where does each obligation land?**
   - Type: research (AFK). Blocked by: nothing.
   - We are the Host in SEP-1865 terms: untrusted HTML from another server runs in
@@ -362,6 +370,9 @@ one ticket per session, research tickets excepted.
 
 - [ ] 1.9 **T09 — What does the Workspace Server expose, and how do both roles share one codebase?**
   - Type: grilling (HITL). Blocked by: nothing.
+  - From the person, 2026-12-22: the server runs as `rich-media {markdown|dashboard}
+    mcp`, and in the Guest role an event may put a prompt in the harness's composer —
+    never send a turn on an app's word.
   - One codebase serves two roles: the standalone app over the Space, and the
     Workspace Server offering the Space to a chat host. Charting settled the
     server's tools as read-only — list documents, read one — plus a single UI
@@ -375,6 +386,8 @@ one ticket per session, research tickets excepted.
 
 - [ ] 1.10 **T10 — What is the app shell?**
   - Type: grilling (HITL). Blocked by: T06.
+  - From the person, 2026-12-22: one document, shown either as a viewer or as an
+    editor, with the toggle in the command bar. Milkdown supplies both halves.
   - With the Space bounded, decide the shape of the thing a person opens: how a
     Document is reached (file tree, picker, a URL per document, or all three),
     whether several Documents are open at once and how they are held, what a
@@ -479,4 +492,46 @@ one ticket per session, research tickets excepted.
        until it exists a language mapped only to tool-less apps has no renderer.
 
     **Handed on.** T05 builds the call and the teardown; T07 the card and its four
+
+- [ ] 1.15 **T15 — How does the Event Bus carry an event from one app to another?**
+  - Type: grilling (HITL). Blocked by: nothing. Feeds T09.
+  - Settled already: the Host brokers it, so an event becomes a `tools/call` on the
+    receiving app's registered tool rather than frames speaking directly — which keeps
+    every hop an auditable JSON-RPC call, which is what the specification's threat
+    model asks of a host. Event ids are mapped to tools **in the configuration**, per
+    document, the way codeblock languages are mapped today.
+  - Settle: what an event carries — the **EventId**, the **Event Action**, the
+    subject, and whether the sending app is named; who may receive one, whether any
+    app in the document or only those that have declared they will; what happens when
+    the receiving tool is missing or fails; whether an event may reach an app outside
+    the document; how T07's once-per-server consent applies when an event causes a
+    call on the person's behalf; and whether an app declares the events it emits,
+    which the fog has been waiting on.
+
+- [ ] 1.16 **T16 — Does milkdown preserve the document?**
+  - Type: research (AFK). Blocked by: nothing. Feeds T12 and T17.
+  - The editor was ruled out of scope at charting precisely because markdown
+    round-trip fidelity is its own hard problem; choosing milkdown reinstated it.
+  - Answer from the library's own docs and source, not from a write-up: what its
+    serializer supports and what it drops; **whether a codeblock's info string
+    survives a round trip**, since T04's `app=<name>` attribute lives there and a
+    serializer that normalises the info string would silently erase the person's
+    preference; how it handles front matter, HTML inside markdown, tables and
+    footnotes; and what a custom node view for codeblocks costs, which is what T07's
+    mounting depends on.
+  - Findings land on a throwaway `research/milkdown-fidelity` branch, never merged;
+    this task keeps a pointer to them.
+
+- [ ] 1.17 **T17 — What does the `rich-media-dashboard` codeblock contain?**
+  - Type: grilling (HITL). Blocked by: nothing. Feeds T12.
+  - Settled already: the fence and its YAML layout are specifiable; what an operator
+    can do on the canvas is fogged.
+  - Settle: the YAML schema — how an embedded app is referenced, whether by a
+    resource URI per T03's candidate rule or by a path; what "adaptive location"
+    means, whether named regions, a grid or coordinates; what a listed markdown
+    paragraph is, a reference to a region of a document or text of its own; what
+    focusing or expanding does; and who renders it, since `rich-media-dashboard` is a
+    built-in renderer rather than a mapped **Codeblock App** — the first of its kind
+    here, so T07's card and this variant have to agree on what a codeblock is.
+
     failure wordings; T08 the toggle over candidates that may not all be feedable.

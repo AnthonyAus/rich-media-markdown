@@ -36,6 +36,23 @@ The record of a **Codeblock**'s **Active Codeblock App**, kept in the document i
 rather than beside it.
 _Avoid_: setting, config entry, sticky state
 
+## The bus
+
+**Event Bus**
+The means by which one mounted **Codeblock App**'s events reach another. The **Host**
+carries it; apps never speak to each other directly.
+_Avoid_: message bus, event stream, channel
+
+**EventId**
+The hierarchical name of the subject an event is about — the thing that happened to,
+rather than what happened.
+_Avoid_: event name, key, id
+
+**Event Action**
+What became of the subject an **EventId** names: it was clicked, its value changed,
+or it was selected.
+_Avoid_: type, kind, verb
+
 ## Roles
 
 **Host**
@@ -46,3 +63,20 @@ _Avoid_: client, shell, container
 **Workspace Server**
 This application's other role: the **Space** offered to a chat host as an MCP server.
 _Avoid_: mcp-app server, backend
+
+**Guest**
+This application when it is itself mounted inside a chat host, which it then faces as
+its **Host**. A **Guest** renders the **Space**; the **Codeblock Apps** it would
+render for a document have nowhere to mount in that role.
+_Avoid_: client, embedded app, widget
+
+## Variants
+
+**Rich Media**
+This application, under either of its two variants.
+_Avoid_: the mcp-app, the server
+
+**Dashboard**
+The variant whose document is a `rich-media-dashboard` codeblock listing embedded
+**Codeblock Apps** and where each of them sits.
+_Avoid_: canvas view, board, panel

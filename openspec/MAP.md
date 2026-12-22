@@ -31,6 +31,20 @@ Standing decisions taken while charting — constraints, not open questions:
   `THIRD_PARTY_NOTICES.md` does.
 - Reuse is porting, not forking: FreeHand is Python plus a vanilla-JS web tier.
 
+Standing decisions added when the shape arrived from the person, 2026-12-22:
+
+- The server runs as `rich-media {markdown|dashboard} mcp`: two variants of one
+  codebase.
+- **milkdown** (`@milkdown/core` 7.x, ProseMirror-based) renders and edits the
+  document, with a viewer/editor toggle in the command bar. `md.js` is not ported as
+  a renderer; the rest of T01's verdicts stand.
+- This application is both **Host**, for the codeblock apps it renders, and **Guest**,
+  facing the harness that mounts it.
+- The Host brokers an **Event Bus**: an event from one mounted app becomes a
+  `tools/call` on the receiving app's registered tool, with event ids mapped to tools
+  in the configuration, per document.
+- An event may put a prompt in the harness's composer. It never sends a turn.
+
 ## Decisions so far
 
 <!-- the index: one line per resolved ticket — the gist, then the task that holds
@@ -89,7 +103,13 @@ Standing decisions taken while charting — constraints, not open questions:
      graduates into a ticket when the frontier reaches it. -->
 
 - Whether a Codeblock Language with no Codeblock App mapped falls back to plain
-  highlighting forever, or grows a built-in renderer for the common cases.
+  highlighting forever. Narrowed 2026-12-22: `rich-media-dashboard` is known to grow
+  a built-in renderer, so the question is about every other language.
+- What an operator can do on the dashboard's canvas once it is focused or expanded —
+  moving mounted apps and listed paragraphs around. Q5 settled that the fence and its
+  layout are specifiable; the canvas is not yet.
+- What an app declares about the events it emits, and whether that declaration is part
+  of what a candidate names. T15 asks it.
 - Several roots in one Space — `docs/` beside `notes/` — and what a link or a
   relative image means when a document could belong to more than one of them. T06
   chose one root at launch; this is what a second would cost.
@@ -116,8 +136,9 @@ Standing decisions taken while charting — constraints, not open questions:
 Ruled beyond the destination, closed to the frontier. These return only as fresh
 efforts if the destination is redrawn.
 
-- **The rich (WYSIWYG) editor** — settled as a follow-on change rather than part
-  of v1; markdown round-trip fidelity is a problem worth its own map.
+- ~~The rich (WYSIWYG) editor~~ — **reinstated 2026-12-22.** Charting ruled it out
+  as a follow-on change; the person chose milkdown, which is a rich editor, so it is
+  back in scope and T16 carries the fidelity question that ruling deferred.
 - **The preview drawer** — FreeHand's clip-a-widget-out-to-a-drawer pattern,
   settled as a later phase behind the inline card.
 - **Writing documents from a chat host** — settled as read-only for the Workspace
