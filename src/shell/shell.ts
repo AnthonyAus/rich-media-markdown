@@ -6,6 +6,7 @@
  * reaching for them, so what it does can be tested without an editor or a server.
  */
 
+import { chooseCandidate } from "../config/choice.js";
 import { Card } from "../mount/card.js";
 import { Mounter, type ObserverFactory } from "../mount/mounter.js";
 import { ConsentLedger } from "../mount/consent.js";
@@ -323,18 +324,9 @@ export class Shell {
    * alone rather than silently replaced — the block asked for a thing and we say so.
    */
   private chosenCandidate(meta: string, language: string): Candidate | undefined {
-    const mappings = this.deps.configuration().mappings;
-    const own = mappings[language];
-    if (own === undefined || own.length === 0) return undefined;
-
-    const named = /(?:^|\s)app=(\S+)/.exec(meta)?.[1];
-    if (named === undefined) return own[0];
-
-    // `app=` names the app among the candidates for this language, so it is matched against
-    // what identifies a candidate: its server, or the resource it names. A name that matches
-    // nothing is left unanswered rather than quietly falling back — the block asked for a
-    // particular thing and we would be substituting a different one.
-    return own.find((c: Candidate) => c.server === named || c.uri === named || c.uri.endsWith(`/${named}`));
+    // The same rule a mount tool applies, so a card cannot mount something other than what
+    // the block named.
+    return chooseCandidate(this.deps.configuration(), language, meta);
   }
 
   /** The table of contents, built from the document's own headings. */

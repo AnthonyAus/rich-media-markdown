@@ -27,6 +27,8 @@ export interface Loaded {
   readonly url: string;
   readonly policy: string;
   readonly bytes: number;
+  /** What to revoke when the card goes. A grant must not outlive it. */
+  readonly grant: string;
 }
 
 export class AppLoader {
@@ -34,10 +36,10 @@ export class AppLoader {
 
   async load(candidate: Candidate): Promise<Loaded> {
     const html = await this.deps.pool.resource(candidate);
-    const { url, policy } = this.deps.previews.issue({
+    const { url, policy, grant } = this.deps.previews.issue({
       document: html,
       declared: this.deps.declared?.(candidate) ?? {},
     });
-    return { url, policy, bytes: new TextEncoder().encode(html).byteLength };
+    return { url, policy, bytes: new TextEncoder().encode(html).byteLength, grant };
   }
 }

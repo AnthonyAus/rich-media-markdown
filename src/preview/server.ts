@@ -76,7 +76,7 @@ export class PreviewsOrigin {
   }
 
   /** Issue a grant for one mounted app and return the URL its frame loads. */
-  issue(options: IssueOptions): { url: string; policy: string } {
+  issue(options: IssueOptions): { url: string; policy: string; grant: string } {
     const bytes = Buffer.from(options.document, "utf8");
     if (bytes.byteLength > APP_MAX_BYTES) {
       throw new TooLarge(
@@ -94,7 +94,7 @@ export class PreviewsOrigin {
     }
     const policy = composePolicy(options.declared ?? {}, this.bound);
     this.mounted.set(grant, { grant, document: options.document, policy, assets });
-    return { url: `${this.bound}/w/${grant}`, policy };
+    return { url: `${this.bound}/w/${grant}`, policy, grant };
   }
 
   /** Revoke a grant. Nothing it served resolves afterwards. */

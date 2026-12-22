@@ -14,6 +14,17 @@ import type { Storage } from "../storage/storage.js";
 export interface ToolDeps {
   space: Space;
   storage: Storage;
+  /**
+   * Mounting, when there is anything to mount. Absent means the server says so plainly rather
+   * than failing with a TypeError from somewhere inside.
+   */
+  apps?: AppMounts;
+}
+
+/** What the mount tools need: the loader, the origin, and the configuration to choose from. */
+export interface AppMounts {
+  mount(language: string, meta: string): Promise<Loaded & { url: string }>;
+  unmount(grant: string): boolean;
 }
 
 /**
@@ -21,6 +32,8 @@ export interface ToolDeps {
  * type the specification requires. We hold ourselves to the rules we enforce on others: a
  * tool that offers an interface declares one, and declares it in the shape a host looks for.
  */
+import { chooseCandidate } from "../config/choice.js";
+import type { Loaded } from "../mount/loader.js";
 import { registerViewer, VIEWER_URI } from "./resource.js";
 
 export const UI_RESOURCE_URI = VIEWER_URI;
@@ -30,7 +43,7 @@ function uiMeta(): Record<string, unknown> {
   return { ui: { resourceUri: UI_RESOURCE_URI } };
 }
 
-export function createServer({ space, storage }: ToolDeps): McpServer {
+export function createServer({ space, storage, apps }: ToolDeps): McpServer {
   const server = new McpServer({ name: "rich-media-markdown", version: "0.0.0" });
   registerViewer(server);
 
@@ -74,6 +87,8 @@ export function createServer({ space, storage }: ToolDeps): McpServer {
     },
   );
 
+  if (apps !== undefined) registerAppTools(server, apps);
+
   server.registerTool(
     "resolve_reference",
     {
@@ -98,4 +113,83 @@ export function createServer({ space, storage }: ToolDeps): McpServer {
   );
 
   return server;
+}
+
+/**
+ * Mounting a codeblock's app.
+ *
+ * These exist because the frame lives in the harness and the bytes live on someone else's
+ * server: something has to carry a URL across that boundary, and a tool is what a View is
+ * able to ask for. T09 settled the *document* surface — list and read, no search, no writes —
+ * and this does not reopen that: mounting is a capability the documents never had.
+ *
+ * Mounting is not idempotent: each call issues a grant, and a grant must not outlive the card
+ * that holds it, so `unmount` exists to spend it.
+ */
+function registerAppTools(server: McpServer, apps: AppMounts): void {
+  server.registerTool(
+    "mount_codeblock_app",
+    {
+      title: "Mount a codeblock app",
+      description:
+        "Serve a codeblock's app from this server's previews origin, and return the URL its " +
+        "frame should load. The app's bytes come from the server that serves it; the policy is " +
+        "set here, on the response.",
+      inputSchema: {
+        language: z.string().describe("The codeblock's language"),
+        meta: z
+          .string()
+          .optional()
+          .describe("The info string after the language, e.g. 'app=isometric-diagram'"),
+      },
+      _meta: uiMeta(),
+      annotations: { readOnlyHint: false, idempotentHint: false },
+    },
+    async ({ language, meta }) => {
+      try {
+        const loaded = await apps.mount(language, meta ?? "");
+        return {
+          content: [{ type: "text", text: loaded.url }],
+          structuredContent: {
+            url: loaded.url,
+            grant: loaded.grant,
+            policy: loaded.policy,
+            bytes: loaded.bytes,
+          },
+        };
+      } catch (error) {
+        return {
+          content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "unmount_codeblock_app",
+    {
+      title: "Release a mounted app",
+      description:
+        "Revoke a grant so nothing it served resolves afterwards. Call it when a card goes away; " +
+        "a grant must not outlive the card that holds it.",
+      inputSchema: { grant: z.string().describe("The grant mount_codeblock_app returned") },
+      _meta: uiMeta(),
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ grant }) => {
+      const revoked = apps.unmount(grant);
+      return {
+        content: [
+          {
+            type: "text",
+            text: revoked
+              ? "That app is no longer served."
+              : "No app is mounted at that grant; nothing was served from it.",
+          },
+        ],
+        structuredContent: { revoked },
+      };
+    },
+  );
 }
