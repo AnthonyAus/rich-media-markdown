@@ -82,12 +82,12 @@ observable, not when the code exists.
 
 - [x] 3.1 Show the codeblock's source before mounting and keep a permanent way to show
   it afterwards (T07). Done when the source is available before and after.
-- [ ] 3.2 Take the height an app reports, up to a cap, and scroll inside beyond it (T07).
+- [x] 3.2 Take the height an app reports, up to a cap, and scroll inside beyond it (T07).
   Done when an over-tall app is capped and scrolls.
-- [ ] 3.3 Report each failure with its cause and fix: server unreachable, resource
+- [x] 3.3 Report each failure with its cause and fix: server unreachable, resource
   missing, resource unservable, app failed to load, app reported an error (T07). Done
   when each of the five is reachable and named.
-- [ ] 3.4 Leave a block whose attribute names a vanished app alone, and report the fault
+- [x] 3.4 Leave a block whose attribute names a vanished app alone, and report the fault
   (T04). Done when the attribute survives and the card explains.
 
 ## 4. The chooser and the preference

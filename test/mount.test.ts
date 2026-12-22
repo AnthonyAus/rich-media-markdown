@@ -170,6 +170,24 @@ describe("the mounter", () => {
     expect(second.state).toBe("source");
   });
 
+  it("names the fault rather than quoting the error at the person", async () => {
+    const observer = fakeObserver();
+    const mounter = new Mounter({
+      observe: observer,
+      mount: async () => {
+        throw new Error("spawn ENOENT");
+      },
+    });
+    const c = card();
+    mounter.watch(c);
+    observer.intersect(c.element);
+    await new Promise((r) => setTimeout(r, 5));
+    const text = c.element.querySelector(".card-failure")?.textContent ?? "";
+    expect(text).toContain("could not be reached");
+    expect(text).not.toContain("ENOENT");
+    expect(c.sourceIsVisible).toBe(true);
+  });
+
   it("reports a failed mount on the card rather than swallowing it", async () => {
     const observer = fakeObserver();
     const mounter = new Mounter({
@@ -208,5 +226,33 @@ describe("the mounter", () => {
     expect(told).toEqual(["d2"]);
     expect(mounter.mountedCards).toHaveLength(0);
     expect(mounter.isWatched).toBe(0);
+  });
+});
+
+describe("a card's height", () => {
+  it("takes what the app asks for", () => {
+    const c = card();
+    c.beginMount();
+    const frame = dom.window.document.createElement("iframe");
+    c.markMounted(frame, 300);
+    expect(frame.style.height).toBe("300px");
+    expect(frame.dataset["scrollsInside"]).toBe("false");
+  });
+
+  it("caps it and scrolls inside beyond the cap", () => {
+    const c = card();
+    c.beginMount();
+    const frame = dom.window.document.createElement("iframe");
+    c.markMounted(frame, 9000);
+    expect(Number(frame.style.height.replace("px", ""))).toBeLessThanOrEqual(800);
+    expect(frame.dataset["scrollsInside"]).toBe("true");
+  });
+
+  it("mounts with no height at all when the app reported none", () => {
+    const c = card();
+    c.beginMount();
+    const frame = dom.window.document.createElement("iframe");
+    c.markMounted(frame);
+    expect(frame.style.height).toBe("");
   });
 });

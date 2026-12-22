@@ -9,6 +9,8 @@
 
 import type { Candidate } from "../config/config.js";
 
+import { HeightBudget } from "./failures.js";
+
 export type CardState = "source" | "mounting" | "mounted" | "failed";
 
 export interface CardSpec {
@@ -38,9 +40,22 @@ export class Card {
     this.element.dataset["state"] = this.state;
   }
 
-  markMounted(frame: HTMLElement): void {
+  /**
+   * Take the height an app reported, up to the cap. Past it the card scrolls inside itself
+   * rather than growing: ten full-height diagrams make a document nobody can navigate, however
+   * well each one renders.
+   */
+  markMounted(frame: HTMLElement, wantedHeight?: number): void {
     this.state = "mounted";
     this.element.dataset["state"] = this.state;
+    const budget = new HeightBudget();
+    const height = wantedHeight === undefined ? undefined : budget.take(wantedHeight);
+    if (height !== undefined && height > 0) {
+      frame.style.height = `${height}px`;
+      frame.style.maxHeight = `${budget.cap}px`;
+      frame.dataset["scrollsInside"] = String(budget.scrollsInside(wantedHeight!));
+      this.element.dataset["height"] = String(height);
+    }
     this.element.appendChild(frame);
   }
 

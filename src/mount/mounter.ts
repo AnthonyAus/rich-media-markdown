@@ -11,6 +11,7 @@
  */
 
 import { Card } from "./card.js";
+import { faultFor } from "./failures.js";
 
 /** IntersectionObserver-shaped, so a test can drive it without a layout engine. */
 export type ObserverFactory = (
@@ -82,8 +83,10 @@ export class Mounter {
       await this.deps.mount(card);
       this.mounted.add(card);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      card.fail(message, "The source below is what the block said; nothing was lost.");
+      // Named rather than quoted: "spawn ENOENT" tells a person nothing, and the source below
+      // is theirs either way.
+      const fault = faultFor(error);
+      card.fail(fault.message, fault.fix);
     }
   }
 
