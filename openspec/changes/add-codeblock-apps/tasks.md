@@ -36,19 +36,35 @@ observable, not when the code exists.
 
 ## 2. Mounting
 
-- [ ] 2.1 Mount a card when it scrolls into view and not before (T07). Done when a long
+- [x] 2.1 Mount a card when it scrolls into view and not before (T07). Done when a long
   document mounts only what is in view.
-- [ ] 2.2 Keep a mounted card mounted as the document scrolls (T07). Done when scrolling
+- [x] 2.2 Keep a mounted card mounted as the document scrolls (T07). Done when scrolling
   away and back does not remount it.
-- [ ] 2.3 Tear a card down only when the document goes, telling the app first (T05). Done
+- [x] 2.3 Tear a card down only when the document goes, telling the app first (T05). Done
   when closing the document sends the teardown before the frame is removed.
-- [ ] 2.4 Issue a grant per mounted card and let no grant outlive its card (T05). Done
+- [x] 2.4 Issue a grant per mounted card and let no grant outlive its card (T05). Done
   when a reused grant is refused.
-- [ ] 2.5 Ask consent once per server and remember it (T07). Done when the second app
+- [x] 2.5 Ask consent once per server and remember it (T07). Done when the second app
   from the same server mounts without asking.
+
+  **Done for cards; mounting itself is the missing piece.** `src/mount/` holds the consent
+  ledger, the card and the mounter. `test/mount.test.ts` and `test/shell-cards.test.ts` show a
+  card mounting only when it comes into view, staying mounted across repeated intersections,
+  being told before it is removed, and consent being asked **once** per however many cards come
+  from that server. An unmapped block is left alone with its fix on the card.
+
+  **What is not built: a client to the app's own server.** A mapped candidate names a `ui://`
+  resource served by *someone else's* server, and nothing here connects to one — we are an MCP
+  server, not a client of others. So a card that comes into view says plainly
+  *"No app can be mounted yet: nothing here speaks to <server>'s server"* and keeps its source,
+  rather than showing an empty frame. That is honest, and it is a gap worth naming rather than
+  hiding behind a tick: **1.1's "serve an app's bytes" has the origin but nothing to fetch.**
+
+  2.6 is left open with it, because an app that declares nothing can only be proven to mount
+  under the default once anything mounts at all.
 - [ ] 2.6 Mount a plain-HTML app under the restrictive default without widening it (T02).
   Done when an app declaring no `_meta` mounts and the default is unchanged.
-- [ ] 2.7 Do not advertise view-state persistence (T05). Done when the capability is
+- [x] 2.7 Do not advertise view-state persistence (T05). Done when the capability is
   absent from what we tell apps.
 
 ## 3. The card

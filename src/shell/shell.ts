@@ -6,6 +6,9 @@
  * reaching for them, so what it does can be tested without an editor or a server.
  */
 
+import { Card } from "../mount/card.js";
+import { Mounter, type ObserverFactory } from "../mount/mounter.js";
+import { ConsentLedger } from "../mount/consent.js";
 import type { Candidate, Configuration } from "../config/config.js";
 import type { Fault } from "../config/faults.js";
 import { DocumentHistory } from "./history.js";
@@ -25,6 +28,17 @@ export interface ShellDeps {
   onOpen?(relativePath: string): void;
   /** Resolve a link written in a document. Absent means links do nothing yet. */
   resolveLink?(target: string, containingDocument: string): string | undefined;
+  /**
+   * Mount one codeblock's app. Absent means cards show their source and nothing mounts —
+   * which is the honest state until there is a client to the app's own server.
+   */
+  mount?(card: Card): Promise<void>;
+  /** Ask whether an app from this server may run. Once per server, and remembered. */
+  consent?(server: string): Promise<boolean>;
+  /** Tell a card's app it is going away, before its frame is removed. */
+  teardownCard?(card: Card): void;
+  /** How a card is noticed to have come into view. Injected so a test can drive it. */
+  observe?: ObserverFactory;
   /** Draws the configuration form over the file. */
   drawConfiguration?(): void;
 }
@@ -39,13 +53,52 @@ export interface ShellEntry {
 export type Mode = "view" | "edit";
 
 export class Shell {
+  private cards: Card[] = [];
+  private mounter?: Mounter;
   readonly history = new DocumentHistory();
   private mode: Mode = "view";
   private rendered: RenderedDocument | undefined;
   private readonly elements: Record<string, HTMLElement> = {};
 
   constructor(private readonly deps: ShellDeps) {
+    // Consent is asked once per server for the life of this shell, which is the document's
+    // session and no further. Remembering it longer is a decision nobody has made.
+    this.consent = new ConsentLedger(async (server) => (await this.deps.consent?.(server)) ?? false);
+    this.mounter = new Mounter({
+      observe: this.deps.observe,
+      mount: async (card) => {
+        const permitted = await this.consent.mayMount(card.spec.server ?? "");
+        if (permitted !== "granted") {
+          card.fail(
+            `Nothing was mounted: ${card.spec.server ?? "that server"} was not permitted to run.`,
+            "Allow it, or read the source below.",
+          );
+          return;
+        }
+        if (this.deps.mount === undefined) {
+          // No client to the app's own server exists yet, so there is nothing to mount.
+          // Saying so is better than a frame that never appears.
+          throw new Error(
+            `No app can be mounted yet: nothing here speaks to ${card.spec.server}'s server.`,
+          );
+        }
+        await this.deps.mount(card);
+      },
+      teardown: (card) => this.deps.teardownCard?.(card),
+    });
     this.build();
+  }
+
+  private readonly consent: ConsentLedger;
+
+  /** How many times a person has been asked, so "once per server" is observable. */
+  get timesConsentAsked(): number {
+    return this.consent.timesAsked;
+  }
+
+  /** The cards this shell has built, in document order. */
+  get cards2(): readonly Card[] {
+    return this.cards;
   }
 
   get currentMode(): Mode {
@@ -224,17 +277,64 @@ export class Shell {
   private async decorateCodeBlocks(): Promise<void> {
     const view = this.elements["document"];
     if (!view || this.rendered === undefined) return;
-    const cards = Array.from(view.querySelectorAll<HTMLElement>(".card"));
-    for (const [index, card] of cards.entries()) {
-      const language = card.dataset["language"] ?? "";
+
+    // The document is going, whatever happens next: cards are told before they are removed.
+    this.mounter?.teardownDocument();
+    this.cards.length = 0;
+
+    const elements = Array.from(view.querySelectorAll<HTMLElement>(".card"));
+    for (const element of elements) {
+      const language = element.dataset["language"] ?? "";
+      const source = element.querySelector(".src")?.textContent ?? "";
       const faults = await this.deps.faultsFor(language);
-      const nothingMapped = faults.some((fault) => fault.code === "no-candidates");
-      if (!nothingMapped) continue;
-      const note = el(card, "p", "unmapped");
-      note.textContent = faults.find((fault) => fault.code === "no-candidates")?.fix ?? "";
-      card.dataset["unmapped"] = "true";
-      void index;
+      const unmapped = faults.find((fault) => fault.code === "no-candidates");
+      if (unmapped !== undefined) {
+        const note = el(element, "p", "unmapped");
+        note.textContent = unmapped.fix;
+        element.dataset["unmapped"] = "true";
+        // Nothing is mapped, so there is nothing to consent to and nothing to mount.
+        this.cards.push(new Card({ language, meta: element.dataset["meta"] ?? "", source }, element));
+        continue;
+      }
+
+      const chosen = this.chosenCandidate(element.dataset["meta"] ?? "", language);
+      const card = new Card(
+        {
+          language,
+          meta: element.dataset["meta"] ?? "",
+          source,
+          server: chosen?.server,
+          uri: chosen?.uri,
+        },
+        element,
+      );
+      this.cards.push(card);
+      if (this.mounter !== undefined && chosen?.server !== undefined) {
+        this.mounter.watch(card);
+      }
     }
+  }
+
+  /**
+   * Which candidate a block's info string names.
+   *
+   * `app=` names a *language*, not a server: it says which app the block wants mounted, and
+   * the mappings say which servers offer that language. Naming something unmapped is left
+   * alone rather than silently replaced — the block asked for a thing and we say so.
+   */
+  private chosenCandidate(meta: string, language: string): Candidate | undefined {
+    const mappings = this.deps.configuration().mappings;
+    const own = mappings[language];
+    if (own === undefined || own.length === 0) return undefined;
+
+    const named = /(?:^|\s)app=(\S+)/.exec(meta)?.[1];
+    if (named === undefined) return own[0];
+
+    // `app=` names the app among the candidates for this language, so it is matched against
+    // what identifies a candidate: its server, or the resource it names. A name that matches
+    // nothing is left unanswered rather than quietly falling back — the block asked for a
+    // particular thing and we would be substituting a different one.
+    return own.find((c: Candidate) => c.server === named || c.uri === named || c.uri.endsWith(`/${named}`));
   }
 
   /** The table of contents, built from the document's own headings. */
