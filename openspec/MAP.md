@@ -61,6 +61,11 @@ Standing decisions added when the shape arrived from the person, 2026-12-22:
 
 ## The cut
 
+All six are written: each has a proposal, its spec deltas, a design and tasks.
+`openspec validate --all` passes. What follows is the cut as decided; the proposals are
+the record of it.
+
+
 Six changes, in this order. The seam test: each can be built and archived without the
 next existing. Every spec is a **new** capability — `openspec/specs/` is empty.
 
