@@ -107,10 +107,12 @@ describe("the View, mounted over a host", () => {
     expect(root.querySelector(".unmapped")?.textContent).toContain("markdown-mcp.json");
   });
 
-  it("reads the Space through the tools, and is read-only", async () => {
+  it("reads the Space through the tools, and writes through the checked path", async () => {
+    // It used to be read-only. Saving now goes through `save_document`, which refuses a document
+    // that moved underneath, so the View can write without pretending the Space is unlocked.
     const host = hostThatServes();
     const storage = new HostStorage(new Bridge(host.target));
-    expect(storage.writable).toBe(false);
+    expect(storage.writable).toBe(true);
     const entries = await storage.list(".");
     expect(entries.map((e) => e.relativePath).sort()).toEqual(["about.md", "index.md"]);
     await expect(storage.read("index.md")).resolves.toContain("# Root");

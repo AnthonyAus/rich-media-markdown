@@ -224,9 +224,39 @@ describe("the shell", () => {
     expect(shell.currentMode).toBe("view");
   });
 
-  it("shows the save state", () => {
-    const state = dom.window.document.querySelector(".save-state");
-    expect(state?.textContent).toBe("saved");
+  it("shows the save control, and says when there is something unsaved", () => {
+    const state = dom.window.document.querySelector('[data-role="save"]');
+    expect(state?.textContent).toBe("Save");
+    expect(state?.getAttribute("aria-disabled")).toBe("true");   // nothing to save yet
+    shell.setMode("edit");
+    const field = dom.window.document.querySelector("textarea.editor") as HTMLTextAreaElement | null;
+    if (!field) throw new Error("no editor appeared");
+    // Typing makes something worth saving, and the control says so.
+    field!.value = "# Changed\n";
+    field!.dispatchEvent(new dom.window.Event("input"));
+    expect(state?.textContent).toBe("Save (unsaved)");
+    expect(state?.getAttribute("aria-disabled")).toBe("false");
+  });
+
+  it("writes through the version it read, not through whatever is on disk", async () => {
+    // A save checked against anything other than what the person was shown cannot refuse anything.
+    const asked: { path?: string; expected?: unknown }[] = [];
+    const saving = makeShell({
+      versionOf: () => ({ size: 12, mtimeMs: 3 }),
+      save: async (path: string, _text: string, expected: { size: number; mtimeMs: number }) => {
+        asked.push({ path, expected });
+        return { written: true };
+      },
+    });
+    await saving.open("index.md");
+    saving.setMode("edit");
+    const field = dom.window.document.querySelector("textarea.editor") as HTMLTextAreaElement | null;
+    if (!field) throw new Error("no editor appeared");
+    field.value = "# Edited\n";
+    field.dispatchEvent(new dom.window.Event("input"));
+    click(dom.window.document.querySelector('[data-role="save"]'));
+    await settle();
+    expect(asked).toEqual([{ path: "index.md", expected: { size: 12, mtimeMs: 3 } }]);
   });
 
   it("shows a codeblock's source and says when nothing is mapped to it", async () => {

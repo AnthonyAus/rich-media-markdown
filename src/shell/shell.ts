@@ -35,6 +35,22 @@ export interface ShellDeps {
   displayModes?(): { available: readonly string[]; current: string };
   /** Ask the host to show the View another way. Refusing is the host's to do. */
   setDisplayMode?(mode: string): Promise<void>;
+  /**
+   * Write the document the person edited, against the version they read.
+   *
+   * `expected` is not optional in spirit: a save checked against anything other than what the
+   * person was looking at cannot refuse anything, and a check that cannot refuse is theatre.
+   */
+  /**
+   * The version a document was read as. Optional: a Space that cannot say what version it served
+   * cannot be checked against, and saying so is better than inventing one.
+   */
+  versionOf?(relativePath: string): { size: number; mtimeMs: number } | undefined;
+  save?(
+    relativePath: string,
+    text: string,
+    expected: { size: number; mtimeMs: number },
+  ): Promise<{ written: boolean; message?: string; bothVersions?: boolean }>;
   /** Resolve a link written in a document. Absent means links do nothing yet. */
   resolveLink?(target: string, containingDocument: string): string | undefined;
   /**
@@ -67,6 +83,11 @@ export class Shell {
   readonly history = new DocumentHistory();
   private mode: Mode = "view";
   private rendered: RenderedDocument | undefined;
+  /** The document as it is stored, which is also what an edit starts from. */
+  private text = "";
+  private dirty = false;
+  /** The version this document was read as, which a save is checked against. */
+  private readAs: { size: number; mtimeMs: number } | undefined;
   private readonly elements: Record<string, HTMLElement> = {};
 
   constructor(private readonly deps: ShellDeps) {
@@ -128,7 +149,8 @@ export class Shell {
     this.elements["mode"] = button(bar, "mode", "View", () =>
       this.setMode(this.mode === "view" ? "edit" : "view"),
     );
-    this.elements["save"] = el(bar, "span", "save-state");
+    this.elements["save"] = button(bar, "save", "Save", () => void this.saveCurrent());
+    this.elements["save"].setAttribute("aria-disabled", "true");
     this.elements["config"] = button(bar, "config", "Configure", () => {
       this.toggle("config-panel");
       this.deps.drawConfiguration?.();
@@ -257,12 +279,15 @@ export class Shell {
     }
     if (options.replace) this.history.push(relativePath);
     else this.history.push(relativePath);
+    this.readAs = this.deps.versionOf?.(relativePath);
+    this.text = text;
     this.rendered = this.deps.render(text);
     const view = this.elements["document"];
     if (view) {
       view.innerHTML = this.rendered.html;
       this.wireLinks(view, relativePath);
     }
+    this.dirty = false;
     this.deps.setUnsavedEdits(false);
     this.updateSaveState();
     this.updateUrl(relativePath);
@@ -323,13 +348,72 @@ export class Shell {
     const toggle = this.elements["mode"];
     if (toggle) toggle.textContent = mode === "view" ? "View" : "Edit";
     this.elements["document"]?.setAttribute("data-mode", mode);
+    if (mode === "edit") this.showEditor();
+    else this.showRendered();
+  }
+
+  /**
+   * The editor is the document's own text in a field.
+   *
+   * Not a rich editor on purpose: a rich editor keeps its own model of the document and writes
+   * back what it can serialise, which re-flows the file — a round trip through milkdown changes
+   * CRLF endings and re-wraps. The text in a field is the text in the file, so what a person
+   * reads is what gets written and nothing else moves.
+   */
+  private showEditor(): void {
+    const view = this.elements["document"];
+    if (!view) return;
+    view.innerHTML = "";
+    const field = globalThis.document.createElement("textarea");
+    field.className = "editor";
+    field.value = this.text;
+    field.setAttribute("spellcheck", "false");
+    field.addEventListener("input", () => {
+      this.text = field.value;
+      this.dirty = true;
+      this.deps.setUnsavedEdits(true);
+      this.updateSaveState();
+    });
+    view.appendChild(field);
+    field.focus();
+  }
+
+  private showRendered(): void {
+    const view = this.elements["document"];
+    if (!view || this.rendered === undefined) return;
+    view.innerHTML = this.rendered.html;
+    this.wireLinks(view, this.currentDocument ?? "");
+  }
+
+  /** Write what is in the field, or say why it cannot be. */
+  async saveCurrent(): Promise<void> {
+    const path = this.currentDocument;
+    if (path === undefined) return;
+    const expected = this.readAs ?? this.deps.versionOf?.(path);
+    if (expected === undefined) {
+      this.showNotice("This Space does not say what version it served, so a save cannot be checked.");
+      return;
+    }
+    const result = await this.deps.save?.(path, this.text, expected);
+    if (result === undefined) return;
+    if (result.written) {
+      this.dirty = false;
+      this.deps.setUnsavedEdits(false);
+    } else if (result.bothVersions) {
+      this.showNotice(result.message ?? "The document changed underneath; choose a version.");
+    } else {
+      this.showNotice(result.message ?? "The document was not written.");
+    }
+    this.updateSaveState();
   }
 
   private updateSaveState(): void {
     const state = this.elements["save"];
     if (!state) return;
-    state.textContent = this.deps.hasUnsavedEdits() ? "unsaved change" : "saved";
-    state.dataset["dirty"] = String(this.deps.hasUnsavedEdits());
+    const dirty = this.dirty || this.deps.hasUnsavedEdits();
+    state.textContent = dirty ? "Save (unsaved)" : "Save";
+    state.dataset["dirty"] = String(dirty);
+    state.setAttribute("aria-disabled", String(!dirty));
   }
 
   private updateUrl(relativePath: string): void {

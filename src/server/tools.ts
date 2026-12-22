@@ -38,11 +38,12 @@ import { registerViewer, VIEWER_URI } from "./resource.js";
 import { registerSkill } from "./skill.js";
 import { SKILLS_EXTENSION, registerSkills, skillsExtensionDeclaration } from "./skills.js";
 import { APPS_EXTENSION, appsExtensionDeclaration } from "./apps.js";
+import { registerSaving } from "./saving.js";
 
 export const UI_RESOURCE_URI = VIEWER_URI;
 export const UI_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
 
-function uiMeta(): Record<string, unknown> {
+export function uiMeta(): Record<string, unknown> {
   return { ui: { resourceUri: UI_RESOURCE_URI } };
 }
 
@@ -60,6 +61,7 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
       },
     },
   );
+  registerSaving(server, { space, storage });
   registerViewer(server);
   // The guidance travels with the server rather than in someone's home directory.
   registerSkill(server);

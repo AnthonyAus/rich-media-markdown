@@ -28,8 +28,17 @@ interface ToolResult {
 export class HostStorage {
   constructor(private readonly bridge: Bridge) {}
 
-  readonly writable = false;
-  readonly readOnlyReason = "The host serves this Space read-only";
+  /** What each document was read as, so a save can be checked against it. */
+  private readonly versions = new Map<string, { size: number; mtimeMs: number }>();
+
+  versionOf(relativePath: string): { size: number; mtimeMs: number } | undefined {
+    return this.versions.get(relativePath);
+  }
+
+  // Reads cannot write; saving goes through `save_document`, which checks the version the person
+  // was shown before it writes anything.
+  readonly writable = true;
+  readonly readOnlyReason = "";
 
   async list(directory: string): Promise<ShellEntry[]> {
     const prefix = directory === "." ? "" : `${directory.replace(/\/+$/, "")}/`;
@@ -61,7 +70,33 @@ export class HostStorage {
       arguments: { path: relativePath },
     })) as ToolResult;
     if (result.isError) throw new Error(result.content?.[0]?.text ?? "could not be read");
+    // Remembered, because a save is only honest if it is checked against the version the person
+    // was shown rather than against whatever is on disk when the save arrives.
+    const shaped = (result as { structuredContent?: { size?: number; mtimeMs?: number } })
+      .structuredContent;
+    if (shaped?.size !== undefined && shaped.mtimeMs !== undefined) {
+      this.versions.set(relativePath, { size: shaped.size, mtimeMs: shaped.mtimeMs });
+    }
     return result.content?.[0]?.text ?? "";
+  }
+
+  /** Write the document, through the checked path the server owns. */
+  async save(
+    relativePath: string,
+    text: string,
+    expected: { size: number; mtimeMs: number },
+  ): Promise<{ written: boolean; message?: string; bothVersions?: boolean }> {
+    const result = (await this.bridge.request("tools/call", {
+      name: "save_document",
+      arguments: { path: relativePath, text, size: expected.size, mtimeMs: expected.mtimeMs },
+    })) as ToolResult & { structuredContent?: { refused?: boolean } };
+    const message = result.content?.map((part) => part.text ?? "").join(" ") ?? "";
+    if (!result.isError) {
+      this.versions.set(relativePath, expected);
+      return { written: true, message };
+    }
+    // A refused save hands back both versions; the choice is the person's, and it is whole-file.
+    return { written: false, message, bothVersions: result.structuredContent?.refused === true };
   }
 }
 
@@ -99,6 +134,7 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
   const available = hostContext.availableDisplayModes ?? [];
   let current = hostContext.displayMode ?? "inline";
 
+  let unsaved = false;
   const storage = new HostStorage(bridge);
   const shell = new Shell({
     root,
@@ -118,8 +154,13 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
         } satisfies Fault,
       ];
     },
-    hasUnsavedEdits: () => false,
-    setUnsavedEdits: () => {},
+    hasUnsavedEdits: () => unsaved,
+    setUnsavedEdits: (dirty: boolean) => {
+      unsaved = dirty;
+    },
+    versionOf: (relativePath: string) => storage.versionOf(relativePath),
+    save: (relativePath: string, text: string, expected: { size: number; mtimeMs: number }) =>
+      storage.save(relativePath, text, expected),
     displayModes: () => ({ available, current }),
     setDisplayMode: async (mode: string) => {
       const result = (await bridge.request("ui/request-display-mode", { mode })) as { mode?: string };

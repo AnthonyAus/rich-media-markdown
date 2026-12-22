@@ -35,14 +35,24 @@ afterEach(async () => {
 const names = (tools: { name: string }[]) => tools.map((tool) => tool.name).sort();
 
 describe("the server's tool surface", () => {
-  it("exposes listing, reading and resolving, and nothing else", async () => {
+  it("exposes exactly the tools it means to", async () => {
     const { tools } = await client.listTools();
-    expect(names(tools)).toEqual(["list_documents", "read_document", "resolve_reference"]);
+    // The document surface was list, read and resolve. Mounting came later by decision, and saving
+    // came later still so the interface could write. The count is the point: a tool appears here
+    // because someone chose it to.
+    // This client mounts nothing, so the two mount tools are not registered here; the CLI's does.
+    expect(names(tools).sort()).toEqual(
+      ["list_documents", "read_document", "resolve_reference", "save_document"].sort(),
+    );
   });
 
-  it("exposes no write tool and no search tool", async () => {
+  it("exposes one write tool, and nothing that removes or searches", async () => {
+    // A write path was added so the interface can save; it goes through the checked path, which
+    // refuses a document that moved underneath. Removing a document and searching the Space are
+    // still not exposed, and neither was ever asked for.
     const { tools } = await client.listTools();
-    expect(names(tools).filter((name) => /write|edit|save|delete|search|find|grep/i.test(name))).toEqual([]);
+    expect(names(tools)).toContain("save_document");
+    expect(names(tools).filter((name) => /delete|remove|search|find|grep/i.test(name))).toEqual([]);
   });
 
   it("lists documents through the Storage", async () => {

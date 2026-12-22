@@ -47,6 +47,15 @@ export class NotEditable extends SaveRefused {
 
 export interface OpenOptions {
   readonly relativePath: string;
+  /**
+   * The version the person is editing, when it is not the version on disk right now.
+   *
+   * A document edited somewhere else — in a View talking to this server over a bridge — was read
+   * at some earlier moment, and the staleness check has to be against **that**, not against what
+   * happens to be on disk when the save arrives. Checking against the disk instead would make the
+   * check theatre: it could only ever agree with itself.
+   */
+  readonly expected?: Expected;
 }
 
 export class EditableDocument {
@@ -78,7 +87,7 @@ export class EditableDocument {
       );
     }
     const absolutePath = space.containFile(options.relativePath);
-    const expected = fingerprintOf(absolutePath);
+    const expected = options.expected ?? fingerprintOf(absolutePath);
     if (expected === ABSENT) {
       throw new NotEditable(`No document at ${options.relativePath}`);
     }
