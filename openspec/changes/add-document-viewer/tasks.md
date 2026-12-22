@@ -65,7 +65,7 @@ observable, not when the code exists.
   something that looks broken (T08). Done when the block states it and names the fix.
 - [ ] 4.3 Make the choice between candidates visible before anything mounts (T08). Done
   when a block with two candidates shows the pair without mounting either.
-- [ ] 4.4 Show what an empty Space is and how to configure it, naming languages with
+- [x] 4.4 Show what an empty Space is and how to configure it, naming languages with
   apps and servers reachable (T10, T03). Done when an empty Space and an unreachable
   server both explain themselves.
 
