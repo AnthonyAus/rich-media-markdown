@@ -10,6 +10,7 @@ import type { Candidate, Configuration } from "../config/config.js";
 import { chooseCandidate, candidatesFor } from "../config/choice.js";
 import type { Fault } from "../config/faults.js";
 import { drawChooser } from "./chooser.js";
+import type { FormatKind } from "../editor/format.js";
 import { drawIcon, type IconName } from "./icons.js";
 import { Card } from "../mount/card.js";
 import { Mounter, type ObserverFactory } from "../mount/mounter.js";
@@ -215,6 +216,62 @@ export class Shell {
     this.elements["config-panel"].hidden = true;
     this.elements["toc-panel"] = el(body, "aside", "toc-panel");
     this.elements["toc-panel"].hidden = true;
+    this.buildFormatBar();
+  }
+
+  /**
+   * The formatting palette, which is only ever on screen while the document is being written:
+   * offered over a document being read it would be a promise to change something on show.
+   */
+  private buildFormatBar(): void {
+    const bar = el(this.elements["command-bar"]!.parentElement!, "div", "format-bar");
+    bar.hidden = true;
+    this.elements["format-bar"] = bar;
+
+    const press = (label: string, kind: FormatKind, draw: (host: HTMLElement) => void): void => {
+      const control = el(bar, "button", "format-button") as HTMLButtonElement;
+      control.type = "button";
+      name(control, label);
+      draw(control);
+      control.addEventListener("click", () => this.editor?.format(kind));
+    };
+    // Bold, italic and struck are letters rather than pictures, which is what a document editor has
+    // always made of them: the letter is drawn the way it makes the words.
+    const letter = (text: string, style: string) => (host: HTMLElement) => {
+      const span = el(host, "span", `format-glyph format-${style}`);
+      span.textContent = text;
+    };
+
+    press("Bold", "bold", letter("B", "bold"));
+    press("Italic", "italic", letter("I", "italic"));
+    press("Strikethrough", "strike", letter("S", "strike"));
+    press("Inline code", "code", (host) => drawIcon(host, "code"));
+    press("Bulleted list", "bullet-list", (host) => drawIcon(host, "list"));
+    press("Numbered list", "ordered-list", (host) => drawIcon(host, "list-ordered"));
+    press("Quote", "quote", (host) => drawIcon(host, "quote"));
+    press("Link", "link", (host) => drawIcon(host, "link"));
+    press("Rule", "rule", (host) => drawIcon(host, "minus"));
+
+    // A heading is a level, so it is a picker and not a toggle: which level a heading is at is
+    // something to be told, and a button cannot say it.
+    const picker = el(bar, "select", "format-heading") as HTMLSelectElement;
+    picker.setAttribute("aria-label", "Heading level");
+    for (const [value, label] of [
+      [0, "Paragraph"],
+      [1, "Heading 1"],
+      [2, "Heading 2"],
+      [3, "Heading 3"],
+      [4, "Heading 4"],
+      [5, "Heading 5"],
+      [6, "Heading 6"],
+    ] as const) {
+      const option = el(picker, "option", "");
+      option.value = String(value);
+      option.textContent = label;
+    }
+    picker.addEventListener("change", () => {
+      this.editor?.format({ heading: Number(picker.value) });
+    });
   }
 
   /**
@@ -470,6 +527,8 @@ export class Shell {
     bar?.setAttribute("data-mode", mode);
     const abort = this.elements["abort"];
     if (abort) abort.hidden = mode !== "edit";
+    const format = this.elements["format-bar"];
+    if (format) format.hidden = mode !== "edit";
     if (mode === "edit") void this.showEditor();
     else {
       this.teardownEditor();

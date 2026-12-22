@@ -30,7 +30,48 @@
       .command-bar button svg { display: block; inline-size: 1.05rem; block-size: 1.05rem; }
       .command-bar button[aria-disabled="true"] { opacity: .4; cursor: default; }
       /* The two ways out sit apart from the controls that act on the document. */
-      .command-bar .bar-home { margin-inline-end: .6rem; }
+      .format-bar {
+      display: flex;
+      gap: .2rem;
+      align-items: center;
+      padding: .3rem .6rem;
+      border-bottom: 1px solid #ddd;
+      flex-wrap: wrap;
+    }
+
+    .format-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.7rem;
+      height: 1.6rem;
+      border: 0;
+      background: transparent;
+      border-radius: 4px;
+      cursor: pointer;
+      color: inherit;
+    }
+
+    .format-button:hover { background: #e8e8e8 }
+    .format-button svg { width: 1.05rem; height: 1.05rem }
+
+    .format-glyph {
+      font: inherit;
+      font-size: .85rem;
+      line-height: 1;
+    }
+
+    .format-bold { font-weight: 700 }
+    .format-italic { font-style: italic }
+    .format-strike { text-decoration: line-through }
+
+    .format-heading {
+      font: inherit;
+      font-size: .78rem;
+      margin-inline-start: .3rem;
+    }
+
+    .command-bar .bar-home { margin-inline-end: .6rem; }
       /* Editing is a different act from looking, and the bar says so: the mode is the one
          thing on screen that changes what a click will do to the file. */
       .command-bar[data-mode="edit"] { background: darkred; color: #fff; }

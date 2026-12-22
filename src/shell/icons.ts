@@ -84,6 +84,31 @@ export const ICONS = {
     ["path", { d: "m8 6-6 6 6 6" }],
   ],
   /**
+   * A numbered list, drawn beside the bullet list the table does have: the same three lines, with a
+   * one in front of them.
+   */
+  "list-ordered": [
+    ["path", { d: "M11 6h10" }],
+    ["path", { d: "M11 12h10" }],
+    ["path", { d: "M11 18h10" }],
+    ["path", { d: "M4 4h1.5v5" }],
+    ["path", { d: "M3.5 9h3" }],
+  ],
+  /** A quoted block: the rule down the side and the words it holds. */
+  quote: [
+    ["path", { d: "M4 5v14" }],
+    ["path", { d: "M9 8h11" }],
+    ["path", { d: "M9 14h7" }],
+  ],
+  /** A link, drawn as two rings with the join between them: the table has none to borrow. */
+  link: [
+    ["circle", { cx: "8.5", cy: "15.5", r: "3.5" }],
+    ["circle", { cx: "15.5", cy: "8.5", r: "3.5" }],
+    ["path", { d: "M11 13l2-2" }],
+  ],
+  /** A horizontal rule, which is what the control puts in. */
+  minus: [["path", { d: "M3 12h18" }]],
+  /**
    * The one mark here that open-artifacts does not ship — it has no pencil — so this one is
    * drawn rather than borrowed, in the same 24-unit box, the same stroke and the same round ends.
    */

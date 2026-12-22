@@ -14,10 +14,13 @@ import { Editor, editorViewCtx, markdownSourceKey, preserveSourceCtx, rootCtx, s
 import type { Node } from "@milkdown/prose/model";
 import { setMarkdown } from "@milkdown/utils";
 
+import { applyFormat, type FormatKind } from "./format.js";
 import { commonmarkWithOurCodeBlock } from "./preset.js";
 import { spliceSave, type BlockLayout, type SerialiseBlock } from "./save-path.js";
 
 export interface MilkdownEditor {
+  /** Run one formatting control over the selection, and say whether it took. */
+  format(kind: FormatKind): boolean;
   /** Show a document, and remember where its blocks came from in it. */
   load(markdown: string): void;
   /** What a save would write: the file's bytes, with only the edit in them. */
@@ -49,6 +52,7 @@ export async function createMilkdownEditor(host: HTMLElement): Promise<MilkdownE
     });
 
   return {
+    format: (kind) => editor.action((ctx) => applyFormat(ctx, kind)),
     load(markdown: string) {
       editor.action((ctx) => setMarkdown(markdown)(ctx));
       const current = markdownSourceKey.getState(view().state)?.current;
