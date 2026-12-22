@@ -6,7 +6,8 @@
  * reaching for them, so what it does can be tested without an editor or a server.
  */
 
-import { chooseCandidate } from "../config/choice.js";
+import { chooseCandidate, candidatesFor } from "../config/choice.js";
+import { drawChooser } from "./chooser.js";
 import { Card } from "../mount/card.js";
 import { Mounter, type ObserverFactory } from "../mount/mounter.js";
 import { ConsentLedger } from "../mount/consent.js";
@@ -289,16 +290,29 @@ export class Shell {
       const source = element.querySelector(".src")?.textContent ?? "";
       const faults = await this.deps.faultsFor(language);
       const unmapped = faults.find((fault) => fault.code === "no-candidates");
+      const meta = element.dataset["meta"] ?? "";
+
+      // The control is drawn whether or not there is anything to choose: "no app mapped" is
+      // an answer, and an absent control would read as an oversight rather than a state.
+      const chooser = drawChooser({
+        card: element,
+        language,
+        candidates: candidatesFor(this.deps.configuration(), language),
+        chosen: chooseCandidate(this.deps.configuration(), language, meta),
+        noAppsFix: unmapped?.fix,
+        onChoose: (candidate) => this.choose(element, language, candidate),
+      });
+      element.dataset["token"] = chooser.token;
+
       if (unmapped !== undefined) {
         const note = el(element, "p", "unmapped");
         note.textContent = unmapped.fix;
-        element.dataset["unmapped"] = "true";
         // Nothing is mapped, so there is nothing to consent to and nothing to mount.
-        this.cards.push(new Card({ language, meta: element.dataset["meta"] ?? "", source }, element));
+        this.cards.push(new Card({ language, meta, source }, element));
         continue;
       }
 
-      const chosen = this.chosenCandidate(element.dataset["meta"] ?? "", language);
+      const chosen = this.chosenCandidate(meta, language);
       const card = new Card(
         {
           language,
@@ -323,6 +337,26 @@ export class Shell {
    * the mappings say which servers offer that language. Naming something unmapped is left
    * alone rather than silently replaced — the block asked for a thing and we say so.
    */
+  /**
+   * A choice was made. It marks the document dirty and nothing more: **choosing is editing**,
+   * and Save is the person's to press. Nothing is written here, and nothing is written on a
+   * close either — the same rule every other change follows.
+   */
+  private choose(element: HTMLElement, language: string, candidate: Candidate): void {
+    element.dataset["chosenServer"] = candidate.server;
+    element.dataset["token"] = `app=${candidate.server}`;
+    this.choices.set(language, candidate);
+    this.deps.setUnsavedEdits(true);
+    this.updateSaveState();
+  }
+
+  /** What the person has chosen since the document was opened, by language. */
+  get pendingChoices(): ReadonlyMap<string, Candidate> {
+    return this.choices;
+  }
+
+  private readonly choices = new Map<string, Candidate>();
+
   private chosenCandidate(meta: string, language: string): Candidate | undefined {
     // The same rule a mount tool applies, so a card cannot mount something other than what
     // the block named.

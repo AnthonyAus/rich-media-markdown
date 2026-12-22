@@ -49,9 +49,17 @@ export class Mounter {
   /** Start watching a card. Nothing happens until it is in view. */
   watch(card: Card): void {
     if (this.watching.has(card)) return;
+    // Where there is no layout engine there is no "in view", and a document that cannot be
+    // scrolled should not throw on open. It shows its sources and can be mounted by hand.
+    if (this.deps.observe === undefined && typeof IntersectionObserver === "undefined") return;
     const observer = this.watching2();
     observer.observe(card.element);
     this.watching.set(card, { disconnect: () => observer.disconnect() });
+  }
+
+  /** Whether cards can be noticed to come into view at all. */
+  get canWatch(): boolean {
+    return this.deps.observe !== undefined || typeof IntersectionObserver !== "undefined";
   }
 
   /** Stop watching without unmounting. */

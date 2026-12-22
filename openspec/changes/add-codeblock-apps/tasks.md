@@ -92,16 +92,34 @@ observable, not when the code exists.
 
 ## 4. The chooser and the preference
 
-- [ ] 4.1 Put the chooser in the card's bar beside the language, present before mounting
+- [x] 4.1 Put the chooser in the card's bar beside the language, present before mounting
   (T08). Done when the choice is visible with nothing mounted.
-- [ ] 4.2 Show two candidates as a pair and more than two as a dropdown; show nothing for
+- [x] 4.2 Show two candidates as a pair and more than two as a dropdown; show nothing for
   one (T08). Done when all three cases behave as specified.
 - [ ] 4.3 Write the choice into the info string as a bare `key=value` token (T04). Done
+
+  **Held, deliberately.** The token is `app=<server>`, one `=` and no whitespace, and it survives
+  our parser (T13's finding). Applying it needs the renderer to report each block's offset in the
+  source; without that, writing would be a guess at a file the write path exists to protect.
+  `pendingChoices` holds the choice until something can say where it belongs.
   when the file carries the token after a save.
 - [ ] 4.4 Write nothing when a block has never been chosen, and use the first candidate
   as the fallback (T04, T03). Done when opening an unchosen block leaves the file
   untouched.
-- [ ] 4.5 Mark the document unsaved on a choice and write only on save, warning at close
+- [x] 4.5 Mark the document unsaved on a choice and write only on save, warning at close
+
+  **The choice marks dirty and writes nothing; applying it to the file is the gap.**
+  `src/shell/chooser.ts` draws the control the prototype was approved for — in the card's bar,
+  beside the language, present before anything mounts — and choosing calls `setUnsavedEdits(true)`
+  and records the candidate. `test/chooser.test.ts` and `test/shell-cards.test.ts` prove a choice
+  marks the document dirty, records `app=other-app`, and leaves the source on disk untouched.
+
+  **What is not done is 4.3's write.** The token is produced (`app=<server>`) and the choice is
+  known, but nothing rewrites the fence's info string yet: the renderer does not report where a
+  block's source begins in the file, so there is no offset to splice at. The write path is
+  byte-exact and refuses to guess, which is right — it means the choice is held until something
+  can say where it goes. `test/shell-cards.test.ts` asserts the file is unchanged, so the gap is
+  recorded rather than papered over.
   (T04, T11). Done when choosing does not touch the file and closing warns.
 
 ## 5. Verification

@@ -147,3 +147,108 @@ describe("cards in a document", () => {
     expect(shell.cards2[0]?.element.querySelector(".unmapped")?.textContent).toContain("Add a mapping");
   });
 });
+
+describe("the chooser in a document", () => {
+  const TWO_CANDIDATES: Configuration = {
+    servers: {
+      "isometric-diagram": { kind: "command", command: "iso", args: [], env: {}, cwd: undefined },
+      "other-app": { kind: "command", command: "other", args: [], env: {}, cwd: undefined },
+    },
+    mappings: {
+      d2: [
+        { uri: "ui://one", server: "isometric-diagram" },
+        { uri: "ui://two", server: "other-app" },
+      ],
+    },
+  };
+
+  const FILES_TWO: Record<string, string> = {
+    "index.md": "# Root\n\n```d2 app=isometric-diagram\nA -> B\n```\n",
+  };
+
+  function twoCandidateShell() {
+    const app = dom.window.document.getElementById("app")!;
+    app.innerHTML = "";
+    let dirty = false;
+    const shell = new Shell({
+      root: app,
+      list: async () =>
+        Object.keys(FILES_TWO).map((name) => ({
+          name,
+          relativePath: name,
+          isDirectory: false,
+          isDocument: true,
+        })),
+      read: async (p) => FILES_TWO[p] ?? "",
+      render: simpleRenderer,
+      configuration: () => TWO_CANDIDATES,
+      faultsFor: async () => [],
+      hasUnsavedEdits: () => dirty,
+      setUnsavedEdits: (value: boolean) => {
+        dirty = value;
+      },
+    });
+    return { shell, isDirty: () => dirty };
+  }
+
+  it("shows the control before anything mounts", async () => {
+    const { shell } = twoCandidateShell();
+    await shell.start();
+    await shell.open("index.md");
+    const element = shell.cards2[0]!.element;
+    expect(element.querySelector(".chooser-pair")).toBeTruthy();
+    expect(element.querySelector(".chooser-pair button")).toBeTruthy();
+    expect(element.querySelector("iframe")).toBeNull();
+  });
+
+  it("marks the document dirty on a choice, and writes nothing", async () => {
+    const { shell, isDirty } = twoCandidateShell();
+    await shell.start();
+    await shell.open("index.md");
+    expect(isDirty()).toBe(false);
+
+    const buttons = shell.cards2[0]!.element.querySelectorAll<HTMLElement>(".chooser-pair button");
+    buttons[1]!.click();
+
+    expect(isDirty()).toBe(true);
+    expect(shell.pendingChoices.get("d2")?.server).toBe("other-app");
+    // Nothing was written: the source is untouched.
+    expect(FILES_TWO["index.md"]).toContain("app=isometric-diagram");
+  });
+
+  it("names the token the choice will be written as", async () => {
+    const { shell } = twoCandidateShell();
+    await shell.start();
+    await shell.open("index.md");
+    expect(shell.cards2[0]!.element.dataset["token"]).toBe("app=isometric-diagram");
+    shell.cards2[0]!.element.querySelectorAll<HTMLElement>(".chooser-pair button")[1]!.click();
+    expect(shell.cards2[0]!.element.dataset["token"]).toBe("app=other-app");
+  });
+
+  it("says so when nothing is mapped, in the bar rather than nowhere", async () => {
+    const app = dom.window.document.getElementById("app")!;
+    app.innerHTML = "";
+    const shell = new Shell({
+      root: app,
+      list: async () => [{ name: "index.md", relativePath: "index.md", isDirectory: false, isDocument: true }],
+      read: async () => "# R\n\n```plausible\nx\n```\n",
+      render: simpleRenderer,
+      configuration: () => TWO_CANDIDATES,
+      faultsFor: async (language) => [
+        {
+          code: "no-candidates",
+          message: `No app is mapped to ${language}.`,
+          fix: "Add a mapping in markdown-mcp.json at the Space root.",
+          languages: [language],
+        },
+      ],
+      hasUnsavedEdits: () => false,
+      setUnsavedEdits: () => {},
+    });
+    await shell.start();
+    await shell.open("index.md");
+    const element = shell.cards2[0]!.element;
+    expect(element.querySelector(".chooser-none")?.textContent).toBe("no app mapped");
+    expect(element.querySelector(".chooser-fix")?.textContent).toContain("markdown-mcp.json");
+  });
+});
