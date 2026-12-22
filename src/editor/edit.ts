@@ -14,13 +14,17 @@ import { Editor, editorViewCtx, markdownSourceKey, preserveSourceCtx, rootCtx, s
 import type { Node } from "@milkdown/prose/model";
 import { setMarkdown } from "@milkdown/utils";
 
-import { applyFormat, type FormatKind } from "./format.js";
+import { applyFormat, formatState, type FormatKind, type FormatState } from "./format.js";
 import { commonmarkWithOurCodeBlock } from "./preset.js";
 import { spliceSave, type BlockLayout, type SerialiseBlock } from "./save-path.js";
 
 export interface MilkdownEditor {
   /** Run one formatting control over the selection, and say whether it took. */
   format(kind: FormatKind): boolean;
+  /** What is applied where the caret is, so a palette can say so. */
+  formatState(): FormatState;
+  /** Watch the caret. Returns the way to stop watching. */
+  onSelectionChange(handler: () => void): () => void;
   /** Show a document, and remember where its blocks came from in it. */
   load(markdown: string): void;
   /** What a save would write: the file's bytes, with only the edit in them. */
@@ -53,6 +57,17 @@ export async function createMilkdownEditor(host: HTMLElement): Promise<MilkdownE
 
   return {
     format: (kind) => editor.action((ctx) => applyFormat(ctx, kind)),
+    formatState: () => editor.action((ctx) => formatState(ctx)),
+    onSelectionChange: (handler) => {
+      // Milkdown has no event for the caret moving, so the view's own DOM is watched: a palette
+      // that only answers when a button is pressed would never say what typing had just applied.
+      const dom = editor.action((ctx) => (ctx.get(editorViewCtx) as unknown as { dom: HTMLElement }).dom);
+      const events = ["keyup", "mouseup", "focus", "selectstart"] as const;
+      for (const event of events) dom.addEventListener(event, handler);
+      return () => {
+        for (const event of events) dom.removeEventListener(event, handler);
+      };
+    },
     load(markdown: string) {
       editor.action((ctx) => setMarkdown(markdown)(ctx));
       const current = markdownSourceKey.getState(view().state)?.current;

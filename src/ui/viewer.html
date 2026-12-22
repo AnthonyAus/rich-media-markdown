@@ -53,6 +53,12 @@
     }
 
     .format-button:hover { background: #e8e8e8 }
+
+    /* A control that is applied says so; a mark cannot carry its own state. */
+    .format-button[data-active="true"] {
+      background: #dbe4f0;
+      box-shadow: inset 0 0 0 1px #9fb3cd;
+    }
     .format-button svg { width: 1.05rem; height: 1.05rem }
 
     .format-glyph {

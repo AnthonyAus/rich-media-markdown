@@ -1,4 +1,4 @@
-import { commandsCtx } from "@milkdown/core";
+import { commandsCtx, editorViewCtx } from "@milkdown/core";
 import type { Ctx } from "@milkdown/ctx";
 import {
   insertHrCommand,
@@ -69,3 +69,85 @@ export function applyFormat(ctx: Ctx, kind: FormatKind): boolean {
   );
 }
 
+
+/**
+ * What is applied where the caret is.
+ *
+ * Milkdown has no helper for this — there is no `isActive` anywhere in its packages — so it is read
+ * off the document state itself: the marks at the caret, and the blocks around it. `heading` is the
+ * level, and 0 means the caret is not in a heading, which is the same "not a heading" the level
+ * picker uses to mean a paragraph.
+ */
+export interface FormatState {
+  bold: boolean;
+  italic: boolean;
+  strike: boolean;
+  code: boolean;
+  link: boolean;
+  bulletList: boolean;
+  orderedList: boolean;
+  quote: boolean;
+  heading: number;
+}
+
+interface Resolved {
+  pos: number;
+  marks: (includeApplicable?: boolean) => Array<{ type: { name: string } }>;
+  node: (depth: number) => { type: { name: string }; attrs: Record<string, unknown> };
+  depth: number;
+}
+
+export function formatState(ctx: Ctx): FormatState {
+  const view = ctx.get(editorViewCtx) as unknown as {
+    state: {
+      storedMarks?: unknown;
+      doc: { nodesBetween: (from: number, to: number, f: (node: { marks: Array<{ type: { name: string } }> }) => void) => void };
+      selection: { $from: Resolved; $to: Resolved };
+    };
+  };
+  const selection = view.state.selection;
+  const names = new Set<string>();
+  const from = selection.$from.pos;
+  const to = selection.$to.pos;
+
+  if (from === to) {
+    // A caret, not a selection: what is applied around it, which is what a mark that is not
+    // inclusive — milkdown's inline code is not — would otherwise be missed.
+    for (const mark of [
+      ...((view.state.storedMarks as Array<{ type: { name: string } }>) ?? []),
+      ...selection.$from.marks(),
+    ]) {
+      names.add(mark.type.name);
+    }
+  } else {
+    // Words, and the marks on them: a palette asked about a selection has to look at the selection.
+    view.state.doc.nodesBetween(from, to, (node) => {
+      for (const mark of node.marks) names.add(mark.type.name);
+    });
+  }
+
+  const $from = view.state.selection.$from;
+  let bulletList = false;
+  let orderedList = false;
+  let quote = false;
+  let heading = 0;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const node = $from.node(depth);
+    if (node.type.name === "bullet_list") bulletList = true;
+    if (node.type.name === "ordered_list") orderedList = true;
+    if (node.type.name === "blockquote") quote = true;
+    if (node.type.name === "heading") heading = Number(node.attrs["level"] ?? 0);
+  }
+
+  return {
+    bold: names.has("strong"),
+    italic: names.has("emphasis"),
+    strike: names.has("strike_through"),
+    code: names.has("inlineCode"),
+    link: names.has("link"),
+    bulletList,
+    orderedList,
+    quote,
+    heading,
+  };
+}

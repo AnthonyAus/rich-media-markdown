@@ -104,6 +104,7 @@ export class Shell {
    * editing all move away from it, and the whole point of the control is that it does not.
    */
   private home?: string | undefined;
+  private stopWatchingFormat?: (() => void) | undefined;
   private readonly elements: Record<string, HTMLElement | undefined> = {};
 
   constructor(private readonly deps: ShellDeps) {
@@ -223,17 +224,45 @@ export class Shell {
    * The formatting palette, which is only ever on screen while the document is being written:
    * offered over a document being read it would be a promise to change something on show.
    */
+  private refreshFormat(): void {
+    const bar = this.elements["format-bar"];
+    const state = this.editor?.formatState();
+    if (bar === undefined || state === undefined) return;
+    for (const control of bar.querySelectorAll<HTMLElement>(".format-button")) {
+      const role = control.dataset["format"] ?? "";
+      const applied =
+        role === "bold" ? state.bold
+        : role === "italic" ? state.italic
+        : role === "strike" ? state.strike
+        : role === "code" ? state.code
+        : role === "link" ? state.link
+        : role === "bullet-list" ? state.bulletList
+        : role === "ordered-list" ? state.orderedList
+        : role === "quote" ? state.quote
+        : false;
+      control.setAttribute("data-active", applied ? "true" : "false");
+    }
+    // The rule is a thing put in the document rather than a thing held, so it is never lit.
+    const picker = bar.querySelector<HTMLSelectElement>(".format-heading");
+    if (picker) picker.value = String(state.heading);
+  }
+
   private buildFormatBar(): void {
     const bar = el(this.elements["command-bar"]!.parentElement!, "div", "format-bar");
     bar.hidden = true;
     this.elements["format-bar"] = bar;
 
-    const press = (label: string, kind: FormatKind, draw: (host: HTMLElement) => void): void => {
+    const press = (role: string, label: string, kind: FormatKind, draw: (host: HTMLElement) => void): void => {
       const control = el(bar, "button", "format-button") as HTMLButtonElement;
       control.type = "button";
+      control.dataset["format"] = role;
+      control.setAttribute("data-active", "false");
       name(control, label);
       draw(control);
-      control.addEventListener("click", () => this.editor?.format(kind));
+      control.addEventListener("click", () => {
+        this.editor?.format(kind);
+        this.refreshFormat();
+      });
     };
     // Bold, italic and struck are letters rather than pictures, which is what a document editor has
     // always made of them: the letter is drawn the way it makes the words.
@@ -242,15 +271,15 @@ export class Shell {
       span.textContent = text;
     };
 
-    press("Bold", "bold", letter("B", "bold"));
-    press("Italic", "italic", letter("I", "italic"));
-    press("Strikethrough", "strike", letter("S", "strike"));
-    press("Inline code", "code", (host) => drawIcon(host, "code"));
-    press("Bulleted list", "bullet-list", (host) => drawIcon(host, "list"));
-    press("Numbered list", "ordered-list", (host) => drawIcon(host, "list-ordered"));
-    press("Quote", "quote", (host) => drawIcon(host, "quote"));
-    press("Link", "link", (host) => drawIcon(host, "link"));
-    press("Rule", "rule", (host) => drawIcon(host, "minus"));
+    press("bold", "Bold", "bold", letter("B", "bold"));
+    press("italic", "Italic", "italic", letter("I", "italic"));
+    press("strike", "Strikethrough", "strike", letter("S", "strike"));
+    press("code", "Inline code", "code", (host) => drawIcon(host, "code"));
+    press("bullet-list", "Bulleted list", "bullet-list", (host) => drawIcon(host, "list"));
+    press("ordered-list", "Numbered list", "ordered-list", (host) => drawIcon(host, "list-ordered"));
+    press("quote", "Quote", "quote", (host) => drawIcon(host, "quote"));
+    press("link", "Link", "link", (host) => drawIcon(host, "link"));
+    press("rule", "Rule", "rule", (host) => drawIcon(host, "minus"));
 
     // A heading is a level, so it is a picker and not a toggle: which level a heading is at is
     // something to be told, and a button cannot say it.
@@ -271,6 +300,7 @@ export class Shell {
     }
     picker.addEventListener("change", () => {
       this.editor?.format({ heading: Number(picker.value) });
+      this.refreshFormat();
     });
   }
 
@@ -562,6 +592,7 @@ export class Shell {
       this.setMode("view");
       return;
     }
+    this.watchFormat(editor);
     // Someone may have asked for View while the editor was being built.
     if (this.mode !== "edit" || this.elements["document"] !== view) {
       editor.destroy();
@@ -621,7 +652,19 @@ export class Shell {
   }
 
   /** Take the editor down, and with it the document it was holding. */
+  /**
+   * The palette answers to the caret as well as to a press: typing bold around a word should light
+   * the B without anyone asking.
+   */
+  private watchFormat(editor: MilkdownEditor): void {
+    this.stopWatchingFormat?.();
+    this.refreshFormat();
+    this.stopWatchingFormat = editor.onSelectionChange(() => this.refreshFormat());
+  }
+
   private teardownEditor(): void {
+    this.stopWatchingFormat?.();
+    this.stopWatchingFormat = undefined;
     this.editor?.destroy();
     this.editor = undefined;
   }
