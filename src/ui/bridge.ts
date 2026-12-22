@@ -62,13 +62,30 @@ export class Bridge {
     return () => this.listeners.delete(listener);
   }
 
-  /** `initialize`, then the notification a host waits for before sending us anything. */
+  /**
+   * The handshake the specification writes: an **`ui/initialize`** request, then the
+   * `ui/notifications/initialized` notification a host waits for before sending us anything.
+   *
+   * The first half is a View-to-Host message, not an MCP `initialize` — a host answers it with what
+   * *it* can do (`hostCapabilities`, `hostContext`), which is a different question from the one MCP
+   * `initialize` asks. Sending `initialize` here gets answered `-32601` by any host following the
+   * specification, which is how the View came up empty in FreeHand.
+   *
+   * A failure to answer is not fatal: the notification still goes out, because a host that never
+   * replies has not stopped us from asking it for anything else, and refusing to start over a
+   * greeting would be worse than starting without one.
+   */
   async handshake(clientInfo: { name: string; version: string }): Promise<unknown> {
-    const result = await this.request("initialize", {
-      capabilities: {},
-      clientInfo,
-      protocolVersion: "2025-06-18",
-    });
+    let result: unknown = null;
+    try {
+      result = await this.request("ui/initialize", {
+        appCapabilities: {},                 // we expose no tools of our own for a host to call
+        clientInfo,
+        protocolVersion: "2025-06-18",
+      });
+    } catch {
+      // A host that declines the greeting still carries the bridge.
+    }
     this.notify("ui/notifications/initialized");
     this.initialised = true;
     return result;

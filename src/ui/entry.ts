@@ -123,6 +123,9 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
 if (typeof document !== "undefined" && document.documentElement.dataset["viewer"] === "rich-media") {
   void start().catch((error: unknown) => {
     const app = document.getElementById("app");
-    if (app) app.textContent = `This view could not start: ${String(error)}`;
+    // A bare `TypeError` says nothing, which is how a broken handshake went unnoticed here: the
+    // message a host gave was thrown away and only its type survived. Name what failed and why.
+    const why = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    if (app) app.textContent = `This view could not start — ${why || "no reason was given"}.`;
   });
 }

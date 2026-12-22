@@ -88,7 +88,8 @@ describe("the View, mounted over a host", () => {
     const bridge = new Bridge(host.target);
     await start({ root, bridge });
     const methods = host.sent.map((m) => m.method);
-    expect(methods[0]).toBe("initialize");
+    // The specification's name for the first half of the handshake, not MCP's `initialize`.
+    expect(methods[0]).toBe("ui/initialize");
     expect(methods).toContain("ui/notifications/initialized");
     // Nothing was asked for before the notification went out.
     const firstAsk = methods.findIndex((m) => m === "tools/call");

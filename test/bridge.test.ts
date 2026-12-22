@@ -38,7 +38,7 @@ class FakeHost {
 }
 
 describe("the host bridge", () => {
-  it("sends what the specification says: initialize, then the initialized notification", async () => {
+  it("sends what the specification says: ui/initialize, then the initialized notification", async () => {
     const host = new FakeHost();
     const bridge = new Bridge(host as never);
     const answering = (async () => {
@@ -49,8 +49,46 @@ describe("the host bridge", () => {
     await answering;
 
     const methods = host.sent.map((m) => (m as { method?: string }).method);
-    expect(methods).toEqual(["initialize", "ui/notifications/initialized"]);
+    // The first half is a View-to-Host message. Naming it MCP's `initialize` gets a host answering
+    // -32601, which is what happened: the test above asserted the wrong name, so it was green while
+    // the View came up empty in FreeHand. A fixture can only be as right as the specification.
+    expect(methods).toEqual(["ui/initialize", "ui/notifications/initialized"]);
     expect(bridge.isInitialised).toBe(true);
+  });
+
+  it("carries appCapabilities, which the specification requires of the request", async () => {
+    const host = new FakeHost();
+    const bridge = new Bridge(host as never);
+    const answering = (async () => {
+      await new Promise((r) => setTimeout(r, 0));
+      host.reply({ hostCapabilities: {} });
+    })();
+    await bridge.handshake({ name: "view", version: "1.0.0" });
+    await answering;
+    const request = host.sent.find((m) => (m as { method?: string }).method === "ui/initialize") as {
+      params?: Record<string, unknown>;
+    };
+    expect(request.params).toBeTruthy();
+    // We expose no tools of our own for a host to call, so the field is empty rather than guessed at.
+    expect(request.params!["appCapabilities"]).toEqual({});
+  });
+
+  it("still announces itself when a host does not answer the greeting", async () => {
+    // Refusing to start over a greeting is worse than starting without one: the bridge works either
+    // way, and the document is what the person came for.
+    const host = new FakeHost();
+    const bridge = new Bridge(host as never);
+    const answering = (async () => {
+      await new Promise((r) => setTimeout(r, 0));
+      host.replyError("ui/initialize is not supported");
+    })();
+    const result = await bridge.handshake({ name: "view", version: "1.0.0" });
+    await answering;
+    expect(result).toBeNull();
+    expect(bridge.isInitialised).toBe(true);
+    expect(host.sent.map((m) => (m as { method?: string }).method)).toContain(
+      "ui/notifications/initialized",
+    );
   });
 
   it("sends nothing before the handshake, so a host is not answered early", () => {
