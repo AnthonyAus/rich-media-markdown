@@ -214,6 +214,10 @@ describe("the palette itself", () => {
     expect(host.querySelectorAll(".format-button").length).toBe(9);
     expect(host.querySelector(".format-heading")).not.toBeNull();
     expect(host.querySelectorAll(".format-heading option").length).toBe(7);
+    // The palette is the bar's own second line rather than a second bar: one strip, pinned, with
+    // the controls for writing on it. The geometry is the browser's to prove; that the palette is
+    // inside the bar is this file's.
+    expect(host.querySelector(".command-bar > .format-bar")).not.toBeNull();
 
     shell.setMode("edit");
     expect((host.querySelector(".format-bar") as HTMLElement).hidden).toBe(false);

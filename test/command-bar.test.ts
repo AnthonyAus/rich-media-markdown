@@ -143,7 +143,9 @@ describe("the shape of the bar", () => {
   it("draws every control as a mark with a name on it", async () => {
     const { dom, shell, root } = make();
     await shell.start();
-    const controls = Array.from(root.querySelectorAll<HTMLButtonElement>(".command-bar button"));
+    // The bar's own controls, not everything nested in it: the formatting palette is the bar's
+    // second line, and its letters are not marks with a name on them.
+    const controls = Array.from(root.querySelectorAll<HTMLButtonElement>(".command-bar > button"));
     // Nine, and eight in the list: Abort is drawn and hidden outside edit mode, because a control
     // that appears when it is needed is a control nobody has learned to find.
     expect(controls.length).toBe(9);

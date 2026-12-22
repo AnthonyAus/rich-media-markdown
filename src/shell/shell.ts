@@ -221,8 +221,9 @@ export class Shell {
   }
 
   /**
-   * The formatting palette, which is only ever on screen while the document is being written:
-   * offered over a document being read it would be a promise to change something on show.
+   * The formatting palette, which is the command bar's own second line and is only ever on screen
+   * while the document is being written: offered over a document being read it would be a promise
+   * to change something on show.
    */
   private refreshFormat(): void {
     const bar = this.elements["format-bar"];
@@ -248,7 +249,7 @@ export class Shell {
   }
 
   private buildFormatBar(): void {
-    const bar = el(this.elements["command-bar"]!.parentElement!, "div", "format-bar");
+    const bar = el(this.elements["command-bar"]!, "div", "format-bar");
     bar.hidden = true;
     this.elements["format-bar"] = bar;
 

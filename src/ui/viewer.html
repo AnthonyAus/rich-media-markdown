@@ -19,24 +19,34 @@
       :root { color-scheme: light dark; }
       body { margin: 0; font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; }
       #app { display: flex; flex-direction: column; height: 100vh; }
-      .command-bar { display: flex; gap: .4rem; align-items: center; padding: .4rem .6rem;
-                     border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+      /* The bar is pinned. It holds the ways out of a document and the palette for writing one,
+         and either of those out of sight while a long document is being read would be worse than
+         no bar at all. Sticky rather than fixed, so the body below it still starts under it. */
+      .command-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center;
+                     padding: .4rem .6rem;
+                     border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+                     position: sticky; top: 0; z-index: 4; flex-shrink: 0; }
       /* A control is a mark with a name on it, not a word: the bar is a strip of icons and the
          words live in the tooltip and the accessible name. Sizing is on the icon rather than the
          button so the strip does not change height with the font. */
-      .command-bar button { display: inline-flex; align-items: center; justify-content: center;
+      .command-bar > button { display: inline-flex; align-items: center; justify-content: center;
                              padding: .3rem; border: 1px solid transparent; border-radius: .3rem;
                              background: none; color: inherit; font: inherit; cursor: pointer; }
-      .command-bar button svg { display: block; inline-size: 1.05rem; block-size: 1.05rem; }
-      .command-bar button[aria-disabled="true"] { opacity: .4; cursor: default; }
+      .command-bar > button svg { display: block; inline-size: 1.05rem; block-size: 1.05rem; }
+      .command-bar > button[aria-disabled="true"] { opacity: .4; cursor: default; }
       /* The two ways out sit apart from the controls that act on the document. */
-      .format-bar {
+      /* Scoped to the bar's own buttons, so the palette's line keeps its own look rather than
+       inheriting the strip's. */
+    /* The palette is the bar's own second line: the whole width, under the controls, so that the
+       strip is one thing rather than two bars stacked. */
+    .format-bar {
       display: flex;
       gap: .2rem;
       align-items: center;
-      padding: .3rem .6rem;
-      border-bottom: 1px solid #ddd;
+      flex-basis: 100%;
       flex-wrap: wrap;
+      padding-block-start: .3rem;
+      border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
     }
 
     .format-button {
@@ -81,8 +91,21 @@
       /* Editing is a different act from looking, and the bar says so: the mode is the one
          thing on screen that changes what a click will do to the file. */
       .command-bar[data-mode="edit"] { background: darkred; color: #fff; }
-      .command-bar[data-mode="edit"] button { background: #fff; color: #600; border: 1px solid #fff; }
-      .command-bar button[hidden] { display: none; }
+      /* Scoped to the bar's own buttons: the palette is on this line only while the bar is red,
+         and a mark that took the strip's white would never be able to say it was applied. */
+      .command-bar[data-mode="edit"] > button { background: #fff; color: #600; border: 1px solid #fff; }
+      .command-bar[data-mode="edit"] .format-button {
+        background: transparent;
+        color: inherit;
+        border: 0;
+      }
+      .command-bar[data-mode="edit"] .format-button:hover { background: rgb(255 255 255 / 18%); }
+      .command-bar[data-mode="edit"] .format-button[data-active="true"] {
+        background: rgb(255 255 255 / 32%);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 75%);
+      }
+      .command-bar[data-mode="edit"] .format-heading { background: #fff; color: #600; border: 1px solid #fff; }
+      .command-bar > button[hidden] { display: none; }
       /* A table without this is a wall of words: the rule is what makes it read as a table
          rather than as lines that happen to line up. */
       .document-view table { border-collapse: collapse; margin: .6rem 0; max-inline-size: 100%; }
@@ -94,6 +117,10 @@
               color-mix(in srgb, currentColor 18%, transparent); padding: .4rem; }
       .tree button { display: block; inline-size: 100%; text-align: start; font: inherit;
                      border: 0; background: none; padding: .1rem .2rem; cursor: pointer; }
+      /* The pane the document is in is what scrolls. Without a share of the row for itself the
+         view inside it grows to the length of the file and the *page* scrolls instead, which takes
+         the pinned bar off the screen with it — measured, not assumed. */
+      .document { flex: 1; min-inline-size: 0; min-height: 0; display: flex; }
       .document-view { flex: 1; overflow: auto; padding: .8rem 1.2rem; }
       .config-panel, .toc-panel { padding: .6rem; overflow: auto; }
       .notice { padding: .4rem .6rem; background: color-mix(in srgb, currentColor 8%, transparent); }
