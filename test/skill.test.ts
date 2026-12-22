@@ -124,7 +124,21 @@ describe("the guidance cannot drift from the code", () => {
 
   it("says what it does not do, so nobody looks for a tool that was never there", () => {
     expect(SKILL_BODY).toContain("no search tool");
-    expect(SKILL_BODY).toContain("no write tool");
+  });
+
+  it("names every tool it serves, so nothing is undiscoverable", () => {
+    // A skill that omits a tool sends someone to look for one that is not there. `save_document`
+    // was left out when the server could not write; it can.
+    for (const name of [
+      "list_documents", "read_document", "resolve_reference",
+      "mount_codeblock_app", "unmount_codeblock_app", "save_document",
+    ]) {
+      expect(SKILL_BODY).toContain(name);
+    }
+  });
+
+  it("says a save is refused rather than forced", () => {
+    expect(SKILL_BODY).toContain("refuses when the file has changed");
   });
 
   it("keeps the frontmatter's description short enough to be a description", () => {

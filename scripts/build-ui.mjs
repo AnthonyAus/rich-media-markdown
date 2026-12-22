@@ -22,7 +22,17 @@ const result = await build({
 const script = result.outputFiles[0].text;
 
 const template = await readFile(path.join(root, "src/ui/viewer.html"), "utf8");
-const document = template.replace("<!--BUNDLE-->", `<script>\n${script}\n</script>`);
+
+const MARKER = "<!--BUNDLE-->";
+if (!template.includes(MARKER)) {
+  throw new Error(`The template holds no ${MARKER}, so the bundle would be dropped rather than inlined.`);
+}
+
+// The replacement is a function, not a string. `String.replace` reads `$&`, `$'` and
+// `$\`` out of a string replacement, and minified JavaScript is full of them: milkdown's
+// bundle carried four, and each came out as the marker itself, spliced into the middle of
+// an expression. A function is used verbatim, so the bundle arrives as itself.
+const document = template.replace(MARKER, () => `<script>\n${script}\n</script>`);
 
 const outDir = path.join(root, "dist/ui");
 await mkdir(outDir, { recursive: true });

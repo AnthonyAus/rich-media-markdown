@@ -41,3 +41,19 @@ describe("the View as a resource", () => {
 function packageRoot(): string {
   return path.resolve(import.meta.dirname, "..");
 }
+
+describe("the inlined bundle", () => {
+  it("arrives as itself, not as a string replacement's vocabulary", async () => {
+    // `String.replace` reads `$&`, `$'` and `$\`` out of a string replacement and puts the
+    // matched text in. Minified JavaScript is full of those sequences: milkdown's bundle
+    // carried four, and each became the marker itself, spliced into the middle of an
+    // expression the browser then refused to parse. So the document is checked for the
+    // marker anywhere in it, and for the script parsing at all.
+    const text = await readViewer();
+    expect(text.includes("<!--BUNDLE-->")).toBe(false);
+
+    const script = /<script[^>]*>([\s\S]*?)<\/script>/.exec(text)?.[1] ?? "";
+    expect(script.length).toBeGreaterThan(0);
+    expect(() => new Function(script)).not.toThrow();
+  });
+});

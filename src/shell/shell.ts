@@ -6,15 +6,16 @@
  * reaching for them, so what it does can be tested without an editor or a server.
  */
 
+import type { Candidate, Configuration } from "../config/config.js";
 import { chooseCandidate, candidatesFor } from "../config/choice.js";
+import type { Fault } from "../config/faults.js";
 import { drawChooser } from "./chooser.js";
 import { Card } from "../mount/card.js";
 import { Mounter, type ObserverFactory } from "../mount/mounter.js";
 import { ConsentLedger } from "../mount/consent.js";
-import type { Candidate, Configuration } from "../config/config.js";
-import type { Fault } from "../config/faults.js";
 import { DocumentHistory } from "./history.js";
 import type { RenderedDocument, Renderer } from "./renderer.js";
+import { createMilkdownEditor, type MilkdownEditor } from "../editor/edit.js";
 import { documentPathToHash, hashToDocumentPath } from "./url.js";
 
 export interface ShellDeps {
@@ -51,8 +52,13 @@ export interface ShellDeps {
     text: string,
     expected: { size: number; mtimeMs: number },
   ): Promise<{ written: boolean; message?: string; bothVersions?: boolean }>;
-  /** Resolve a link written in a document. Absent means links do nothing yet. */
-  resolveLink?(target: string, containingDocument: string): string | undefined;
+  /**
+   * Resolve a link written in a document. Absent means links do nothing yet.
+   *
+   * Async, because the one rule for a markdown reference lives on the server — a tool and a
+   * followed link resolve the same way, and a second rule here would be a second answer.
+   */
+  resolveLink?(target: string, containingDocument: string): Promise<string | undefined>;
   /**
    * Mount one codeblock's app. Absent means cards show their source and nothing mounts —
    * which is the honest state until there is a client to the app's own server.
@@ -82,13 +88,14 @@ export class Shell {
   private mounter?: Mounter;
   readonly history = new DocumentHistory();
   private mode: Mode = "view";
-  private rendered: RenderedDocument | undefined;
+  private rendered?: RenderedDocument;
   /** The document as it is stored, which is also what an edit starts from. */
   private text = "";
   private dirty = false;
+  private editor?: MilkdownEditor | undefined;
   /** The version this document was read as, which a save is checked against. */
-  private readAs: { size: number; mtimeMs: number } | undefined;
-  private readonly elements: Record<string, HTMLElement> = {};
+  private readAs?: { size: number; mtimeMs: number } | undefined;
+  private readonly elements: Record<string, HTMLElement | undefined> = {};
 
   constructor(private readonly deps: ShellDeps) {
     // Consent is asked once per server for the life of this shell, which is the document's
@@ -111,9 +118,7 @@ export class Shell {
         if (this.deps.mount === undefined) {
           // No client to the app's own server exists yet, so there is nothing to mount.
           // Saying so is better than a frame that never appears.
-          throw new Error(
-            `No app can be mounted yet: nothing here speaks to ${spec.server}'s server.`,
-          );
+          throw new Error(`No app can be mounted yet: nothing here speaks to ${spec.server}'s server.`);
         }
         await this.deps.mount(card);
       },
@@ -146,21 +151,27 @@ export class Shell {
     const root = this.deps.root;
     root.innerHTML = "";
     const bar = el(root, "div", "command-bar");
+    this.elements["command-bar"] = bar;
     this.elements["mode"] = button(bar, "mode", "View", () =>
       this.setMode(this.mode === "view" ? "edit" : "view"),
     );
     this.elements["save"] = button(bar, "save", "Save", () => void this.saveCurrent());
     this.elements["save"].setAttribute("aria-disabled", "true");
+    // Leaving the edit and throwing it away is a different act from saving, and it needs its
+    // own control: without one, the only way out of an edit is to save it.
+    this.elements["abort"] = button(bar, "abort", "Abort", () => this.abortEditing());
+    this.elements["abort"].hidden = true;
     this.elements["config"] = button(bar, "config", "Configure", () => {
       this.toggle("config-panel");
       this.deps.drawConfiguration?.();
     });
     this.elements["toc"] = button(bar, "toc", "Contents", () => this.toggle("toc-panel"));
-    this.elements["fullscreen"] = button(bar, "fullscreen", "Full screen", () => this.toggleFullScreen());
+    this.elements["fullscreen"] = button(bar, "fullscreen", "Full screen", () =>
+      this.toggleFullScreen(),
+    );
     this.elements["comment"] = button(bar, "comment", "Comment", () => this.startComment());
     this.elements["comment"].setAttribute("aria-disabled", "true");
     this.elements["comment"].title = "The comment mini-chat is not decided yet (T19).";
-
     const body = el(root, "div", "body");
     this.elements["tree"] = el(body, "nav", "tree");
     const pane = el(body, "main", "document");
@@ -189,7 +200,6 @@ export class Shell {
   async toggleFullScreen(): Promise<void> {
     const root = this.deps.root;
     const wanted = this.isFullScreen ? "inline" : "fullscreen";
-
     const modes = this.deps.displayModes?.() ?? { available: [], current: "inline" };
     if (modes.available.includes(wanted)) {
       try {
@@ -231,6 +241,9 @@ export class Shell {
   }
 
   async start(): Promise<void> {
+    // Once, for the life of the shell: the listener watches the document, so the anchors
+    // inside it can be replaced as often as the document is drawn.
+    this.wireDocument();
     await this.renderTree(".");
     const fromUrl = hashToDocumentPath(globalThis.location?.hash ?? "");
     const first = fromUrl ?? (await this.firstDocument());
@@ -255,7 +268,11 @@ export class Shell {
       return;
     }
     for (const entry of entries) {
-      const item = el(tree, entry.isDocument ? "button" : "span", entry.isDirectory ? "tree-dir" : "tree-doc");
+      const item = el(
+        tree,
+        entry.isDocument ? "button" : "span",
+        entry.isDirectory ? "tree-dir" : "tree-doc",
+      );
       item.textContent = entry.name;
       if (entry.isDocument) {
         item.dataset["path"] = entry.relativePath;
@@ -283,10 +300,7 @@ export class Shell {
     this.text = text;
     this.rendered = this.deps.render(text);
     const view = this.elements["document"];
-    if (view) {
-      view.innerHTML = this.rendered.html;
-      this.wireLinks(view, relativePath);
-    }
+    if (view) view.innerHTML = this.rendered.html;
     this.dirty = false;
     this.deps.setUnsavedEdits(false);
     this.updateSaveState();
@@ -295,22 +309,28 @@ export class Shell {
     this.deps.onOpen?.(relativePath);
   }
 
-  /** A link opens the document it names, under the Space's own rule. */
-  private wireLinks(view: HTMLElement, containingDocument: string): void {
-    for (const anchor of Array.from(view.querySelectorAll<HTMLElement>("a[data-link]"))) {
-      anchor.addEventListener("click", (event) => {
-        event.preventDefault();
-        const target = anchor.dataset["link"];
-        const resolve = this.deps.resolveLink;
-        if (target === undefined || resolve === undefined) return;
-        const resolved = resolve(target, containingDocument);
-        if (resolved === undefined) {
-          this.showNotice(`The link "${target}" was refused.`);
-          return;
-        }
-        void this.open(resolved);
-      });
+  /**
+   * Follow a link. Inside the Space it opens the document it names; a link leaving the Space is
+   * the person's to open, not ours to fetch.
+   */
+  private async follow(target: string | undefined, containingDocument: string): Promise<void> {
+    if (target === undefined) return;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target) && !target.startsWith("skill://")) {
+      // A link out of the Space is a browser's job, and this page is in an iframe a host put here.
+      this.showNotice(`"${target}" is outside this Space, so it is not opened here.`);
+      return;
     }
+    const resolve = this.deps.resolveLink;
+    if (resolve === undefined) {
+      this.showNotice("This Space cannot say where that link goes.");
+      return;
+    }
+    const resolved = await resolve(target, containingDocument);
+    if (resolved === undefined) {
+      this.showNotice(`The link "${target}" was refused.`);
+      return;
+    }
+    void this.open(resolved);
   }
 
   /**
@@ -348,44 +368,141 @@ export class Shell {
     const toggle = this.elements["mode"];
     if (toggle) toggle.textContent = mode === "view" ? "View" : "Edit";
     this.elements["document"]?.setAttribute("data-mode", mode);
-    if (mode === "edit") this.showEditor();
-    else this.showRendered();
+    const bar = this.elements["command-bar"];
+    bar?.setAttribute("data-mode", mode);
+    const abort = this.elements["abort"];
+    if (abort) abort.hidden = mode !== "edit";
+    if (mode === "edit") void this.showEditor();
+    else {
+      this.teardownEditor();
+      this.showRendered();
+    }
   }
 
   /**
-   * The editor is the document's own text in a field.
+   * The editor is milkdown's, mounted where the document is shown.
    *
-   * Not a rich editor on purpose: a rich editor keeps its own model of the document and writes
-   * back what it can serialise, which re-flows the file — a round trip through milkdown changes
-   * CRLF endings and re-wraps. The text in a field is the text in the file, so what a person
-   * reads is what gets written and nothing else moves.
+   * A rich editor holds its own model of the document, so what it would write is not what
+   * the file said. Saving therefore does not ask it for the document: it asks for a splice —
+   * the file's own bytes for every block the edit did not touch, and the serialiser's words
+   * only for the blocks that changed. See `src/editor/save-path.ts`.
+   *
+   * The editor is built when Edit is asked for and taken down when View is, because a view
+   * sitting under the rendered document would be a second opinion about what it looks like.
    */
-  private showEditor(): void {
+  private async showEditor(): Promise<void> {
     const view = this.elements["document"];
     if (!view) return;
+    this.teardownEditor();
     view.innerHTML = "";
-    const field = globalThis.document.createElement("textarea");
-    field.className = "editor";
-    field.value = this.text;
-    field.setAttribute("spellcheck", "false");
-    field.addEventListener("input", () => {
-      this.text = field.value;
+    let editor: MilkdownEditor;
+    try {
+      editor = await createMilkdownEditor(view);
+    } catch (fault) {
+      this.showNotice(
+        `The editor could not start: ${String(fault instanceof Error ? fault.message : fault)}`,
+      );
+      this.setMode("view");
+      return;
+    }
+    // Someone may have asked for View while the editor was being built.
+    if (this.mode !== "edit" || this.elements["document"] !== view) {
+      editor.destroy();
+      return;
+    }
+    this.editor = editor;
+    try {
+      editor.load(this.text);
+    } catch (fault) {
+      this.showNotice(
+        `This document cannot be edited: ${String(fault instanceof Error ? fault.message : fault)}`,
+      );
+      this.teardownEditor();
+      this.setMode("view");
+      return;
+    }
+    // Anything typed marks the document as changed. The events are the editor's own, and
+    // they reach here because the editor lives inside the document.
+    view.addEventListener("input", () => {
       this.dirty = true;
       this.deps.setUnsavedEdits(true);
       this.updateSaveState();
     });
-    view.appendChild(field);
-    field.focus();
+  }
+
+  /**
+   * What the editor would write. When it cannot say — no layout for the document, so no way
+   * to write back the file's own bytes — it says so rather than handing over a re-serialised
+   * document that quietly rewrote everything.
+   */
+  private editorText(): string | undefined {
+    try {
+      return this.editor?.save();
+    } catch (fault) {
+      this.showNotice(
+        `This document cannot be saved from the editor: ${String(
+          fault instanceof Error ? fault.message : fault,
+        )}`,
+      );
+      return undefined;
+    }
+  }
+
+  /**
+   * Leave editing and throw the edit away.
+   *
+   * Nothing was written and `this.text` is still the document as it was read, so there is
+   * nothing to undo: taking the editor down is the whole of it. The document comes back as the
+   * file says it is, which is the point of an abort.
+   */
+  private abortEditing(): void {
+    this.teardownEditor();
+    this.dirty = false;
+    this.deps.setUnsavedEdits(false);
+    this.setMode("view");
+    this.updateSaveState();
+  }
+
+  /** Take the editor down, and with it the document it was holding. */
+  private teardownEditor(): void {
+    this.editor?.destroy();
+    this.editor = undefined;
   }
 
   private showRendered(): void {
     const view = this.elements["document"];
     if (!view || this.rendered === undefined) return;
     view.innerHTML = this.rendered.html;
-    this.wireLinks(view, this.currentDocument ?? "");
   }
 
-  /** Write what is in the field, or say why it cannot be. */
+  /**
+   * Links are followed through one listener on the document itself.
+   *
+   * Wiring each anchor when the document is drawn leaves every later anchor unwired, and the
+   * document is drawn more than once: a card mounting, a mode change, a document that changed
+   * underneath. A click on a link that does nothing reads as a broken link rather than as a
+   * wiring that was lost, which is the worst way for this to fail.
+   *
+   * It is also the **only** wiring. Wiring the anchors as well meant every click was followed
+   * twice: two resolutions of the same reference and two opens of the same document, the second
+   * of which lands on a document that was already open.
+   */
+  private wireDocument(): void {
+    this.elements["document"]?.addEventListener("click", (event) => {
+      // Asked of the target rather than of a class taken from `globalThis`. The classes a node
+      // answers to are the ones its own document installed, and a test's jsdom installs
+      // `document` without `Element`: `instanceof globalThis.Element` threw inside the dispatch,
+      // the throw went nowhere, and the anchors' own wiring went on to do the work — so the
+      // listener that was supposed to be the only one had never run anywhere.
+      const target = event.target as { closest?(selector: string): Element | null } | null;
+      const anchor = target?.closest?.("a[data-link]") as HTMLElement | null | undefined;
+      if (anchor === null || anchor === undefined) return;
+      event.preventDefault();
+      void this.follow(anchor.dataset["link"], this.currentDocument ?? "");
+    });
+  }
+
+  /** Write the document, or say why it cannot be. */
   async saveCurrent(): Promise<void> {
     const path = this.currentDocument;
     if (path === undefined) return;
@@ -394,7 +511,9 @@ export class Shell {
       this.showNotice("This Space does not say what version it served, so a save cannot be checked.");
       return;
     }
-    const result = await this.deps.save?.(path, this.text, expected);
+    const text = this.editor === undefined ? this.text : this.editorText();
+    if (text === undefined) return;
+    const result = await this.deps.save?.(path, text, expected);
     if (result === undefined) return;
     if (result.written) {
       this.dirty = false;
@@ -444,11 +563,9 @@ export class Shell {
   private async decorateCodeBlocks(): Promise<void> {
     const view = this.elements["document"];
     if (!view || this.rendered === undefined) return;
-
     // The document is going, whatever happens next: cards are told before they are removed.
     this.mounter?.teardownDocument();
     this.cards.length = 0;
-
     const elements = Array.from(view.querySelectorAll<HTMLElement>(".card"));
     for (const element of elements) {
       const language = element.dataset["language"] ?? "";
@@ -456,7 +573,6 @@ export class Shell {
       const faults = await this.deps.faultsFor(language);
       const unmapped = faults.find((fault) => fault.code === "no-candidates");
       const meta = element.dataset["meta"] ?? "";
-
       // The control is drawn whether or not there is anything to choose: "no app mapped" is
       // an answer, and an absent control would read as an oversight rather than a state.
       const chooser = drawChooser({
@@ -467,7 +583,6 @@ export class Shell {
         noAppsFix: unmapped?.fix,
         onChoose: (candidate) => this.choose(element, language, candidate),
       });
-
       if (unmapped !== undefined) {
         const note = el(element, "p", "unmapped");
         note.textContent = unmapped.fix;
@@ -475,7 +590,6 @@ export class Shell {
         this.cards.push(new Card({ language, meta, source }, element));
         continue;
       }
-
       const chosen = this.chosenCandidate(meta, language);
       const card = new Card(
         {
@@ -494,13 +608,6 @@ export class Shell {
     }
   }
 
-  /**
-   * Which candidate a block's info string names.
-   *
-   * `app=` names a *language*, not a server: it says which app the block wants mounted, and
-   * the mappings say which servers offer that language. Naming something unmapped is left
-   * alone rather than silently replaced — the block asked for a thing and we say so.
-   */
   /**
    * A choice was made, and it belongs to **this card and no further**.
    *
@@ -526,6 +633,13 @@ export class Shell {
     return this.cards.map((card) => ({ card, chosen: card.chosen }));
   }
 
+  /**
+   * Which candidate a block's info string names.
+   *
+   * `app=` names a *language*, not a server: it says which app the block wants mounted, and
+   * the mappings say which servers offer that language. Naming something unmapped is left
+   * alone rather than silently replaced — the block asked for a thing and we say so.
+   */
   private chosenCandidate(meta: string, language: string): Candidate | undefined {
     // The same rule a mount tool applies, so a card cannot mount something other than what
     // the block named.
@@ -548,7 +662,9 @@ export class Shell {
     el(view, "h2", "empty-title").textContent = "This Space holds no documents.";
     el(view, "p", "empty-body").textContent =
       `A Space is the directory this was started at. Add a .md file to it and it will appear here. ` +
-      `Configuration: ${languages.length > 0 ? `languages with apps: ${languages.join(", ")}` : "no language has an app yet"}; ` +
+      (languages.length > 0
+        ? `Configuration: languages with apps: ${languages.join(", ")}; `
+        : "Configuration: no language has an app yet; ") +
       `${servers.length > 0 ? `servers: ${servers.join(", ")}` : "no server is configured"}.`;
   }
 
@@ -570,12 +686,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** A bar control: named by what it does, styled by what it looks like. */
-function button(
-  parent: HTMLElement,
-  role: string,
-  label: string,
-  onClick: () => void,
-): HTMLElement {
+function button(parent: HTMLElement, role: string, label: string, onClick: () => void): HTMLButtonElement {
   const node = el(parent, "button", `bar-${role}`);
   node.textContent = label;
   node.dataset["role"] = role;

@@ -3,6 +3,7 @@
  * shell can be tested without an editor and the editor can change without the shell.
  */
 
+import { createMilkdownRenderer } from "../editor/render.js";
 import { parseFrontMatter, renderFrontMatter } from "./front-matter.js";
 
 export interface RenderedCodeBlock {
@@ -21,6 +22,37 @@ export interface RenderedDocument {
 }
 
 export type Renderer = (markdown: string) => RenderedDocument;
+
+/**
+ * The renderer the document is really shown through: milkdown reads the document and its
+ * schema says what each part means, and the shell's own half — the front matter block, the
+ * ids the table of contents points at — is put back over the top.
+ *
+ * Building it is a step of its own because milkdown's editor is created once and every
+ * document is then rendered by the same editor. The renderer it hands back is synchronous,
+ * so the shell's contract does not change with it.
+ */
+export async function createDocumentRenderer(): Promise<Renderer> {
+  const milkdown = await createMilkdownRenderer();
+
+  return (markdown: string): RenderedDocument => {
+    // The front matter is not prose, and showing `---` as two rules with the fields as
+    // paragraphs throws away the only structure the block has.
+    const frontMatter = parseFrontMatter(markdown);
+    const body = frontMatter ? markdown.slice(frontMatter.end) : markdown;
+    const rendered = milkdown.render(body);
+    const leading = frontMatter ? [renderFrontMatter(frontMatter)] : [];
+
+    return {
+      html: [...leading, rendered.html].join("\n"),
+      codeBlocks: rendered.codeBlocks,
+      headings: rendered.headings,
+      ...(frontMatter
+        ? { frontMatter: { block: frontMatter.block, fields: [...frontMatter.fields] } }
+        : {}),
+    };
+  };
+}
 
 /**
  * A renderer good enough to see the shell working and to test it: headings, paragraphs
@@ -75,12 +107,23 @@ export const simpleRenderer: Renderer = (markdown) => {
       index += 1;
       continue;
     }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+      const list = renderList(lines, index);
+      out.push(list.html);
+      index = list.next;
+      continue;
+    }
     if (line.trim().length === 0) {
       index += 1;
       continue;
     }
     const paragraph: string[] = [];
-    while (index < lines.length && (lines[index] ?? "").trim().length > 0 && !/^(#{1,6}\s|```)/.test(lines[index] ?? "")) {
+    while (
+      index < lines.length &&
+      (lines[index] ?? "").trim().length > 0 &&
+      !/^(#{1,6}\s|```)/.test(lines[index] ?? "") &&
+      !/^\s*([-*+]|\d+[.)])\s+/.test(lines[index] ?? "")
+    ) {
       paragraph.push(lines[index] ?? "");
       index += 1;
     }
@@ -112,4 +155,42 @@ function escapeHtml(value: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+
+/**
+ * One list, and the lists nested inside it.
+ *
+ * Nesting is by indentation rather than by a marker changing, because markdown allows the same
+ * marker at every level and a reader that waits for `-` to become `*` would stop early.
+ */
+function renderList(lines: readonly string[], start: number): { html: string; next: number } {
+  const item = /^([ \t]*)([-*+]|\d+[.)])\s+(.*)$/.exec(lines[start] ?? "");
+  if (!item) return { html: "", next: start };
+  const indent = (item[1] ?? "").length;
+  const ordered = /^\d/.test(item[2] ?? "");
+  const items: string[] = [];
+  let index = start;
+
+  while (index < lines.length) {
+    const current = lines[index] ?? "";
+    const next = /^([ \t]*)([-*+]|\d+[.)])\s+(.*)$/.exec(current);
+    if (!next) break;
+    const depth = (next[1] ?? "").length;
+    if (depth < indent) break;
+    if (depth > indent) {
+      // A nested list belongs to the item above it, so it goes inside that item rather than beside it.
+      const nested = renderList(lines, index);
+      // The item's text comes first and the nested list inside it, which is what a reader expects:
+      // splicing the sub-list in front of the word it belongs to reads as a mistake.
+      // Open the item above it, nest inside, and close once.
+      const last = (items.pop() ?? "<li></li>").replace(/<\/li>$/, "");
+      items.push(`${last}${nested.html}</li>`);
+      index = nested.next;
+      continue;
+    }
+    items.push(`<li>${inline(next[3] ?? "")}</li>`);
+    index += 1;
+  }
+  return { html: ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`, next: index };
 }

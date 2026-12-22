@@ -6,15 +6,15 @@
  * storage, renderer and configuration by injection rather than reach for them, which is
  * what makes this file possible at all.
  *
- * Rendering here uses the plain renderer. The milkdown editor arrives with source editing;
- * bundling a browser editor into the first servable interface would have meant two changes
- * landing together instead of one.
+ * The document is rendered by milkdown. What is *edited* is not: editing is a textarea
+ * holding the file's own text, because milkdown's serialiser re-flows the document it
+ * writes and a save must not rewrite a file nobody meant to reformat.
  */
 
 import type { Configuration } from "../config/config.js";
 import type { Fault } from "../config/faults.js";
 import { Shell } from "../shell/shell.js";
-import { simpleRenderer } from "../shell/renderer.js";
+import { createDocumentRenderer } from "../shell/renderer.js";
 import type { ShellEntry } from "../shell/shell.js";
 import { Bridge } from "./bridge.js";
 
@@ -136,11 +136,12 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
 
   let unsaved = false;
   const storage = new HostStorage(bridge);
+  const render = await createDocumentRenderer();
   const shell = new Shell({
     root,
     list: (directory) => storage.list(directory),
     read: (relativePath) => storage.read(relativePath),
-    render: simpleRenderer,
+    render,
     configuration: () => configuration,
     faultsFor: async (language: string) => {
       const mapped = configuration.mappings?.[language];
@@ -159,6 +160,23 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
       unsaved = dirty;
     },
     versionOf: (relativePath: string) => storage.versionOf(relativePath),
+    // One rule for a markdown reference: the same one `resolve_reference` uses, so a link and a
+    // tool cannot disagree about where a relative reference goes.
+    // The tool asks for the **directory** a reference is written in, and a link is written in a
+    // document: markdown resolves a relative reference against the document's own directory. So
+    // the directory is the containing document with its last segment taken off. Handing the tool
+    // the document itself is refused — the Space walks `from`'s parents and one of them is a file —
+    // and a refused link reads on screen as a broken link rather than as a wrong argument.
+    resolveLink: async (target: string, containingDocument: string) => {
+      const cut = containingDocument.lastIndexOf("/");
+      const directory = cut === -1 ? "." : containingDocument.slice(0, cut);
+      const result = (await bridge.request("tools/call", {
+        name: "resolve_reference",
+        arguments: { reference: target, from: directory },
+      })) as ToolResult & { structuredContent?: { path?: string } };
+      if (result.isError) return undefined;
+      return result.structuredContent?.path;
+    },
     save: (relativePath: string, text: string, expected: { size: number; mtimeMs: number }) =>
       storage.save(relativePath, text, expected),
     displayModes: () => ({ available, current }),

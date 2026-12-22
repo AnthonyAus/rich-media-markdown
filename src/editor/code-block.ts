@@ -11,15 +11,12 @@
  * `d2 app=isometric` has to still say it after being opened and saved.
  */
 
-import { codeBlockAttr } from "@milkdown/preset-commonmark";
 import { $nodeSchema } from "@milkdown/utils";
 
 export const CODE_BLOCK = "code_block";
 
-/** The preset's attribute carries the hooks its components read; we reuse it unchanged. */
-export const codeBlockAttribute = codeBlockAttr;
-
-export const ourCodeBlockSchema = $nodeSchema(CODE_BLOCK, (ctx) => {
+// The node reads nothing from the context: it says what it is from its own attributes.
+export const ourCodeBlockSchema = $nodeSchema(CODE_BLOCK, () => {
   return {
     content: "text*",
     group: "block",
@@ -46,13 +43,12 @@ export const ourCodeBlockSchema = $nodeSchema(CODE_BLOCK, (ctx) => {
       },
     ],
     toDOM: (node) => {
-      const attr = ctx.get(codeBlockAttr.key)(node);
       const language = String(node.attrs["language"] ?? "");
       const meta = String(node.attrs["meta"] ?? "");
       const dataset: Record<string, string> = {};
       if (language.length > 0) dataset["data-language"] = language;
       if (meta.length > 0) dataset["data-meta"] = meta;
-      return ["pre", { ...attr.pre, ...dataset }, ["code", attr.code, 0]];
+      return ["pre", dataset, ["code", 0]];
     },
     parseMarkdown: {
       match: ({ type }) => type === "code",

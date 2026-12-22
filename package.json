@@ -25,6 +25,7 @@
   "dependencies": {
     "@milkdown/core": "^7.26.1",
     "@milkdown/preset-commonmark": "^7.26.1",
+    "@milkdown/prose": "^7.26.1",
     "@milkdown/utils": "^7.26.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"

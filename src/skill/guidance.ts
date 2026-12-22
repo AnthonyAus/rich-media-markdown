@@ -26,8 +26,8 @@ export const SKILL_DESCRIPTION =
 /** The guidance itself, without the frontmatter a host may add. */
 export const SKILL_BODY = `# Rich-media markdown
 
-A **Space** is a directory of markdown. This server serves one Space read-only, and mounts apps
-inside its fenced code blocks.
+A **Space** is a directory of markdown. This server serves one Space, mounts apps inside its
+fenced code blocks, and writes back what a person edited.
 
 ## What a Space is
 
@@ -42,8 +42,11 @@ managed; nothing above it is, and a reference that leaves it is refused rather t
 - \`mount_codeblock_app\` — serve a codeblock's app and get back a URL for its frame.
 - \`unmount_codeblock_app\` — release a grant, so nothing it served resolves afterwards.
 
-There is **no search tool** and **no write tool**. Search stays with whatever already works over
-this storage, and nothing here is written by a chat host.
+There is **no search tool**. Search stays with whatever already works over this storage.
+
+\`save_document\` is the only way anything is written, and it refuses when the file has changed since
+it was read rather than overwriting it. It is a person's save, not a chat host's: it writes what the
+document was edited *into*, and nothing else.
 
 ## Reading the configuration
 

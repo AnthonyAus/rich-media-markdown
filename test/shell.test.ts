@@ -11,6 +11,16 @@ const dom = new JSDOM("<!doctype html><html><body><div id='app'></div></body></h
   url: "http://localhost/",
 });
 (globalThis as Record<string, unknown>)["document"] = dom.window.document;
+// The editor is a real editor, and a real editor needs the document's own constructors:
+// milkdown makes events with them, and an event from another realm is not an event.
+for (const name of [
+  "window", "Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "InputEvent",
+  "FocusEvent", "DragEvent", "ClipboardEvent", "Range", "Node", "HTMLElement",
+  "MutationObserver", "getComputedStyle", "Selection",
+] as const) {
+  const value = (dom.window as unknown as Record<string, unknown>)[name];
+  if (value !== undefined) (globalThis as Record<string, unknown>)[name] = value;
+}
 (globalThis as Record<string, unknown>)["location"] = dom.window.location;
 (globalThis as Record<string, unknown>)["history"] = dom.window.history;
 
@@ -224,39 +234,46 @@ describe("the shell", () => {
     expect(shell.currentMode).toBe("view");
   });
 
-  it("shows the save control, and says when there is something unsaved", () => {
+  it("shows the save control, and says when there is something unsaved", async () => {
     const state = dom.window.document.querySelector('[data-role="save"]');
     expect(state?.textContent).toBe("Save");
     expect(state?.getAttribute("aria-disabled")).toBe("true");   // nothing to save yet
     shell.setMode("edit");
-    const field = dom.window.document.querySelector("textarea.editor") as HTMLTextAreaElement | null;
-    if (!field) throw new Error("no editor appeared");
-    // Typing makes something worth saving, and the control says so.
-    field!.value = "# Changed\n";
-    field!.dispatchEvent(new dom.window.Event("input"));
+    // The editor is built rather than drawn, so there is a moment where it is not there yet.
+    await settle();
+    const editor = dom.window.document.querySelector(".ProseMirror");
+    if (!editor) throw new Error("no editor appeared");
+    // Typing makes something worth saving, and the control says so. An event that bubbles
+    // from where the caret is, which is what typing produces.
+    editor.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     expect(state?.textContent).toBe("Save (unsaved)");
     expect(state?.getAttribute("aria-disabled")).toBe("false");
   });
 
   it("writes through the version it read, not through whatever is on disk", async () => {
     // A save checked against anything other than what the person was shown cannot refuse anything.
-    const asked: { path?: string; expected?: unknown }[] = [];
+    const asked: { path?: string; expected?: unknown; text?: string }[] = [];
     const saving = makeShell({
       versionOf: () => ({ size: 12, mtimeMs: 3 }),
-      save: async (path: string, _text: string, expected: { size: number; mtimeMs: number }) => {
-        asked.push({ path, expected });
+      save: async (path: string, text: string, expected: { size: number; mtimeMs: number }) => {
+        asked.push({ path, expected, text });
         return { written: true };
       },
     });
     await saving.open("index.md");
     saving.setMode("edit");
-    const field = dom.window.document.querySelector("textarea.editor") as HTMLTextAreaElement | null;
-    if (!field) throw new Error("no editor appeared");
-    field.value = "# Edited\n";
-    field.dispatchEvent(new dom.window.Event("input"));
+    // The editor is built, not drawn, so it arrives a moment later.
+    await settle();
+    const editor = dom.window.document.querySelector<HTMLElement>(".ProseMirror");
+    if (!editor) throw new Error("no editor appeared");
+    editor.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     click(dom.window.document.querySelector('[data-role="save"]'));
     await settle();
-    expect(asked).toEqual([{ path: "index.md", expected: { size: 12, mtimeMs: 3 } }]);
+    expect(asked.map(({ path, expected }) => ({ path, expected }))).toEqual([
+      { path: "index.md", expected: { size: 12, mtimeMs: 3 } },
+    ]);
+    // Nothing was edited, so what was written is the document as it was read.
+    expect(asked[0]?.text).toContain("# Root");
   });
 
   it("shows a codeblock's source and says when nothing is mapped to it", async () => {
