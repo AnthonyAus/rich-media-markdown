@@ -69,11 +69,20 @@ export const simpleRenderer: Renderer = (markdown) => {
       paragraph.push(lines[index] ?? "");
       index += 1;
     }
-    out.push(`<p>${escapeHtml(paragraph.join(" "))}</p>`);
+    out.push(`<p>${inline(paragraph.join(" "))}</p>`);
   }
 
   return { html: out.join("\n"), codeBlocks, headings: collected };
 };
+
+/** Links are the one inline thing the shell has to act on, so they get a marker. */
+function inline(text: string): string {
+  return escapeHtml(text).replace(
+    /\[([^\]]+)\]\(([^)\s]+)\)/g,
+    (_all, label: string, target: string) =>
+      `<a data-link="${target}" href="#">${label}</a>`,
+  );
+}
 
 function escapeHtml(value: string): string {
   return value

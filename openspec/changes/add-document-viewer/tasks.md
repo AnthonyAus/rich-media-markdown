@@ -49,10 +49,16 @@ observable, not when the code exists.
   document and its place.
 - [x] 3.2 Show the save state in the bar (T10, T11). Done when it reflects whether the
   document has unsaved changes.
-- [ ] 3.3 Draw the validating form over the configuration file in the bar — the model is
+- [x] 3.3 Draw the validating form over the configuration file in the bar — the model is
   `ConfigForm` from `add-configuration`, which holds no state of its own (T10, T03).
   Moved here from `add-configuration` task 3.1, which asked for the drawing and the model
   together. Done when a hand edit made outside the form is what the form shows.
+
+  **Done, and it caught the same trap twice.** The panel first re-read the fingerprint at
+  save time, which made the staleness check pass by construction — the bug `ConfigForm`
+  had already been fixed for. The panel now checks against what it was *drawn* from.
+  A hand edit made outside is what the panel shows; a save that finds the file moved is
+  refused rather than absorbed.
 - [x] 3.4 Add the table-of-contents popup (T10). Done when it opens and jumping moves
   the document.
 - [x] 3.5 Leave the bar without a search (T09, T10). Done when no search control exists.
@@ -71,14 +77,15 @@ observable, not when the code exists.
 
 ## 5. Verification
 
-- [ ] 5.1 End to end: open a document from the tree, follow a link, go back, switch
+- [x] 5.1 End to end: open a document from the tree, follow a link, go back, switch
   modes, and reload the URL (T10). Done when the same document is shown at the same
   place.
 
-  **Partly done.** Opening from the tree, the URL naming the document, back and forward,
-  and switching modes are covered by `test/shell.test.ts`. Following a link is not: the
-  shell renders a document but does not yet make its links clickable, so there is nothing
-  to follow. That belongs with the renderer the editor supplies.
+  **Done, with links resolved by the caller.** Opening from the tree, following a link
+  inside the Space, going back, switching modes and the URL naming the document are all
+  covered by `test/shell.test.ts`. A link that leaves the Space is refused on the card
+  rather than opening something else. The shell is handed the resolver rather than owning
+  one, so the Space's rule stays the Space's.
 - [ ] 5.2 Round-trip a document containing an attributed fence, an unknown language and
   CRLF endings, and diff it against itself (T13, T16, T18). Done when the only
   difference is what a person changed.

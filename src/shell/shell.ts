@@ -23,6 +23,10 @@ export interface ShellDeps {
   hasUnsavedEdits(): boolean;
   setUnsavedEdits(dirty: boolean): void;
   onOpen?(relativePath: string): void;
+  /** Resolve a link written in a document. Absent means links do nothing yet. */
+  resolveLink?(target: string, containingDocument: string): string | undefined;
+  /** Draws the configuration form over the file. */
+  drawConfiguration?(): void;
 }
 
 export interface ShellEntry {
@@ -60,7 +64,10 @@ export class Shell {
       this.setMode(this.mode === "view" ? "edit" : "view"),
     );
     this.elements["save"] = el(bar, "span", "save-state");
-    this.elements["config"] = button(bar, "config", "Configure", () => this.toggle("config-panel"));
+    this.elements["config"] = button(bar, "config", "Configure", () => {
+      this.toggle("config-panel");
+      this.deps.drawConfiguration?.();
+    });
     this.elements["toc"] = button(bar, "toc", "Contents", () => this.toggle("toc-panel"));
     this.elements["comment"] = button(bar, "comment", "Comment", () => this.startComment());
     this.elements["comment"].setAttribute("aria-disabled", "true");
@@ -136,12 +143,33 @@ export class Shell {
     else this.history.push(relativePath);
     this.rendered = this.deps.render(text);
     const view = this.elements["document"];
-    if (view) view.innerHTML = this.rendered.html;
+    if (view) {
+      view.innerHTML = this.rendered.html;
+      this.wireLinks(view, relativePath);
+    }
     this.deps.setUnsavedEdits(false);
     this.updateSaveState();
     this.updateUrl(relativePath);
     await this.decorateCodeBlocks();
     this.deps.onOpen?.(relativePath);
+  }
+
+  /** A link opens the document it names, under the Space's own rule. */
+  private wireLinks(view: HTMLElement, containingDocument: string): void {
+    for (const anchor of Array.from(view.querySelectorAll<HTMLElement>("a[data-link]"))) {
+      anchor.addEventListener("click", (event) => {
+        event.preventDefault();
+        const target = anchor.dataset["link"];
+        const resolve = this.deps.resolveLink;
+        if (target === undefined || resolve === undefined) return;
+        const resolved = resolve(target, containingDocument);
+        if (resolved === undefined) {
+          this.showNotice(`The link "${target}" was refused.`);
+          return;
+        }
+        void this.open(resolved);
+      });
+    }
   }
 
   back(): void {

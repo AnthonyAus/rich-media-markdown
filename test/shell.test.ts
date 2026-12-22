@@ -15,10 +15,10 @@ const dom = new JSDOM("<!doctype html><html><body><div id='app'></div></body></h
 (globalThis as Record<string, unknown>)["history"] = dom.window.history;
 
 const FILES: Record<string, string> = {
-  "index.md": "# Root\n\nSee the notes.\n\n```d2 app=isometric\nA -> B\n```\n",
+  "index.md": "# Root\n\nSee [the notes](notes/index.md).\n\n```d2 app=isometric\nA -> B\n```\n",
   "notes/index.md": "# Notes\n\n## Second\n",
   "notes/other.md": "# Other\n",
-  "about.md": "# About\n",
+  "about.md": "# About\n\nOut of [here](../../etc/passwd).\n",
   "plain.txt": "not a document",
 };
 
@@ -133,6 +133,42 @@ describe("the shell", () => {
     expect(shell.currentDocument).toBe("about.md");
     expect(dom.window.location.hash).toBe("#/about.md");
     expect(dom.window.document.querySelector(".document-view")?.textContent).toContain("About");
+  });
+
+  it("follows a link inside the Space and goes back", async () => {
+    const linking = makeShell({
+      resolveLink: (target: string) => (target.startsWith("..") ? undefined : target),
+    });
+    await linking.start();
+    await linking.open("index.md");
+    const link = dom.window.document.querySelector<HTMLAnchorElement>('a[data-link="notes/index.md"]');
+    expect(link).toBeTruthy();
+    click(link);
+    await settle();
+    expect(linking.currentDocument).toBe("notes/index.md");
+    linking.back();
+    await settle();
+    expect(linking.currentDocument).toBe("index.md");
+  });
+
+  it("refuses a link that leaves the Space", async () => {
+    const guarded = makeShell({ resolveLink: () => undefined });
+    await guarded.start();
+    await guarded.open("about.md");
+    click(dom.window.document.querySelector('a[data-link="../../etc/passwd"]'));
+    await settle();
+    expect(guarded.currentDocument).toBe("about.md");
+    expect(dom.window.document.querySelector(".notice")?.textContent).toContain("refused");
+  });
+
+  it("draws the configuration form when the bar asks for it", async () => {
+    let drawn = 0;
+    const withPanel = makeShell({ drawConfiguration: () => { drawn++; } });
+    await withPanel.start();
+    click(dom.window.document.querySelector('[data-role="config"]'));
+    await settle();
+    expect(drawn).toBe(1);
+    expect(dom.window.document.querySelector(".config-panel")?.hidden).toBe(false);
   });
 
   it("holds exactly the five things, and no search", () => {
