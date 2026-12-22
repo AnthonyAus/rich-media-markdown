@@ -13,6 +13,18 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**Where it is installed.** `rich-media-markdown` in `~/.freehand/config.json`, persistent, serving
+`~/git/myKnowledgePlane/assets/knowledge` — 108 documents across 63 directories, listed in 0.2s.
+The skill is **untrusted**: FreeHand grants that at a person's own command, and it has not been.
+
+**The listing has no notion of what is not a document.** Pointed at this repository it returned
+`.git`, `dist` and `node_modules`; the knowledge Space is cleaner but carries a `system/` directory
+of 165 MB of `.js`, `.ts` and `.map` files that is compiled output rather than knowledge. Neither
+is the code misbehaving — no spec says a Space excludes build or dependency directories, so a
+Space's shape is entirely what its owner puts in it. Worth deciding whether the server should
+decline to list what it can never serve.
+
+
 **Installing into FreeHand was checked by doing it, and one gap turned up.** The server installs,
 answers, publishes its skill and serves its View — FreeHand reads back a `viewer.html` byte for byte
 identical to `dist/ui/viewer.html`, and resolves `ui.resourceUri` from the `_meta.ui` every tool
