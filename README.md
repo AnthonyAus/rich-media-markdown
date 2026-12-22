@@ -140,6 +140,23 @@ The honest state of the fence:
 Two decisions are still open and both are additive: what a dashboard codeblock does, and what
 the comment mini-chat does.
 
+### The guidance
+
+The server publishes how to use it, so nothing has to be installed beside it:
+
+| | |
+|---|---|
+| `skill://rich-media-markdown/SKILL.md` | The whole guidance, in Agent Skills' shape |
+| `how_do_i_use_this` | A prompt: what a Space is and how to start |
+| `how_do_i_map_an_app` | A prompt: writing `markdown-mcp.json` |
+| `why_is_my_codeblock_showing_its_source` | A prompt: unmapped, unmounted, or a stricter host |
+
+All four are cut from one text, so they cannot contradict each other. **There is no skill
+primitive in MCP** — the capabilities are tools, prompts and resources — so this is the closest
+honest thing rather than a convention of our own invention. A test asserts that every tool and
+file the guidance names actually exists, because guidance that has drifted sends someone to fix a
+file that was renamed.
+
 ## Test
 
 ```sh

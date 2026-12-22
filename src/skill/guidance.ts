@@ -1,0 +1,123 @@
+/**
+ * The guidance this server gives about itself.
+ *
+ * There is no "skill" primitive in MCP: the capabilities are tools, prompts and resources, and
+ * the apps extension never mentions skills either. So the guidance is published the ways a host
+ * actually surfaces — as a **prompt** it can offer, and as a **resource** an agent can read — and
+ * both are drawn from this one text so they cannot drift apart.
+ *
+ * The shape is Agent Skills' `SKILL.md`: frontmatter with a name and a description, then the
+ * body. A host that knows that convention can read it as a file; a host that speaks only MCP sees
+ * prompts and resources. Nothing has to be installed either way, which is the point.
+ *
+ * **The names in here are load-bearing.** A test asserts the files, tools and commands this
+ * names actually exist, because guidance that has drifted is worse than no guidance: it sends
+ * someone to fix a file that was renamed.
+ */
+
+export const SKILL_NAME = "rich-media-markdown";
+
+export const SKILL_DESCRIPTION =
+  "Browse and author a Space of markdown documents served over MCP, with codeblock apps mounted " +
+  "inside fenced code blocks. Use when working with a directory of markdown served as an MCP " +
+  "application, writing markdown-mcp.json mappings, mounting an app in a codeblock, or working out " +
+  "why a codeblock is showing its source instead of an app.";
+
+/** The guidance itself, without the frontmatter a host may add. */
+export const SKILL_BODY = `# Rich-media markdown
+
+A **Space** is a directory of markdown. This server serves one Space read-only, and mounts apps
+inside its fenced code blocks.
+
+## What a Space is
+
+The directory this server was started at is the Space root. Everything nested inside it is
+managed; nothing above it is, and a reference that leaves it is refused rather than followed.
+
+## The tools
+
+- \`list_documents\` — a directory's entries. Directories come first; \`.\` is the root.
+- \`read_document\` — one document's text, size and mtime.
+- \`resolve_reference\` — a relative markdown reference. A directory selects \`index.md\`.
+- \`mount_codeblock_app\` — serve a codeblock's app and get back a URL for its frame.
+- \`unmount_codeblock_app\` — release a grant, so nothing it served resolves afterwards.
+
+There is **no search tool** and **no write tool**. Search stays with whatever already works over
+this storage, and nothing here is written by a chat host.
+
+## Reading the configuration
+
+Two files, deliberately split:
+
+- \`~/.config/markdown-mcp/config.json\` — yours. Servers, secrets, defaults.
+- \`markdown-mcp.json\` at the Space root — **mappings only**. Which language maps to which app.
+
+The Space file may be committed, so it never holds a server or a secret. A Space file carrying
+secrets is refused outright.
+
+\`\`\`json
+{
+  "mappings": {
+    "d2": [{ "uri": "ui://d23d/isometric-scene", "server": "isometric-diagram" }]
+  }
+}
+\`\`\`
+
+Configuration is read once, at start.
+
+## Mounting an app
+
+A fenced block's info string names the language; \`app=\` names which app among that language's
+candidates. The block shows its source until it scrolls into view.
+
+\`\`\`d2 app=isometric-diagram
+A -> B
+\`\`\`
+
+An app's bytes are fetched from the server that serves them and re-served from this server's
+**previews origin** — a second port on the same process — under a Content-Security-Policy set on
+the response. An app declaring nothing gets the restrictive floor, not an open door.
+
+**A codeblock degrades to its source rather than failing.** If the host will not frame an app,
+that is a fact about the host, not a fault in the document.
+
+## Choosing between apps
+
+The card's bar carries the choice, present before anything mounts: two candidates read as a pair,
+more than two collapse to a dropdown, one carries no control. **A choice belongs to that card and
+nothing else** — it is not written back into the file, and it does not mark the document changed.
+
+## Editing
+
+Saves are explicit and only in edit mode. A change made outside edit mode is not written when the
+window closes. A file that moved underneath offers a whole-file choice shown side by side before
+anything is written.
+
+Saving preserves every byte that was not edited — line endings, a missing trailing newline,
+indentation — because the write splices into the file's own text rather than round-tripping a
+parsed tree.
+
+## Starting it
+
+\`\`\`sh
+npm ci && npm run build
+node dist/cli.js markdown mcp /path/to/space
+\`\`\`
+
+The server speaks JSON-RPC over stdio and reports its previews origin on stderr. It exits when
+its host does.`;
+
+/** The document, frontmatter and body, in Agent Skills' shape. */
+export function skillDocument(): string {
+  return [
+    "---",
+    `name: ${SKILL_NAME}`,
+    `description: ${SKILL_DESCRIPTION}`,
+    "---",
+    "",
+    SKILL_BODY,
+    "",
+  ].join("\n");
+}
+
+export const SKILL_RESOURCE_URI = "skill://rich-media-markdown/SKILL.md";
