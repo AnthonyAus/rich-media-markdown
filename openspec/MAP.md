@@ -13,6 +13,21 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**We are an MCP server *and* an MCP client** (the person's words, settling a fog entry).
+Towards the harness we are a server with tools and a `ui://` resource. Towards the servers our
+mappings name we are a **client**, because a codeblock's app lives on someone else's server and
+nothing can be mounted until we can ask for it. `src/client/pool.ts` is that side: connections
+made when first needed and kept, so three diagrams from one server start it once.
+
+`src/mount/loader.ts` joins the two: bytes fetched from a third party's server, served from
+ours on the previews origin under a policy set on the response. `test/loader.test.ts` proves it
+against a **real child-process server** rather than a stand-in.
+
+**Not settled: how a mount URL reaches the frame.** The frame lives in the harness, and the
+pool lives in us, so something has to carry a URL across that boundary. A tool the View calls
+would be the natural carrier — but T09 settled our tools as list-and-read, so adding one
+reopens a decision rather than filling a gap. Left open rather than assumed.
+
 **The previews origin is a second listener on the same process** (decided by the person, not
 assumed by me). `rich-media` opens it beside the stdio server rather than being a second
 program, on a port it is given by the operating system, and reports where it is on **stderr** —

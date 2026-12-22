@@ -53,7 +53,13 @@ observable, not when the code exists.
   being told before it is removed, and consent being asked **once** per however many cards come
   from that server. An unmapped block is left alone with its fix on the card.
 
-  **What is not built: a client to the app's own server.** A mapped candidate names a `ui://`
+  **Now built, and it was the larger piece.** `src/client/pool.ts` speaks MCP to the servers our
+  mappings name — connections made when first needed and kept, a failure not remembered as a
+  permanent verdict — and `src/mount/loader.ts` fetches an app's bytes from there and serves
+  them from our previews origin. `test/pool.test.ts` and `test/loader.test.ts` run against a
+  **real child-process server** (`test/fixtures/fake-app-server.mjs`), not a stand-in.
+
+  **What was not built when this was first written: a client to the app's own server.** A mapped candidate names a `ui://`
   resource served by *someone else's* server, and nothing here connects to one — we are an MCP
   server, not a client of others. So a card that comes into view says plainly
   *"No app can be mounted yet: nothing here speaks to <server>'s server"* and keeps its source,
