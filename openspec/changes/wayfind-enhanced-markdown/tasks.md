@@ -440,7 +440,7 @@ one ticket per session, research tickets excepted.
     mapped tool — and how the **Storage** interface is specified; T17 the dashboard's
     layout.
 
-- [ ] 1.10 **T10 — What is the app shell?**
+- [ ] 1.10 **T10 — What is the app shell?** _(claimed)_
   - Type: grilling (HITL). Blocked by: T06.
   - From the person, 2026-12-22: one document, shown either as a viewer or as an
     editor, with the toggle in the command bar. Milkdown supplies both halves.
