@@ -1,0 +1,74 @@
+# Tasks
+
+Each task names the ticket that settled it. A task is done when its behaviour is
+observable, not when the code exists.
+
+## 1. The previews origin
+
+- [ ] 1.1 Serve an app's bytes from a host-controlled endpoint on the previews origin,
+  on an origin that differs from the host's (T05). Done when the frame's origin is not
+  the host's.
+- [ ] 1.2 Set Content-Security-Policy on the response from the server rather than in the
+  document (T05, T02). Done when the headers are present on the wire and the document
+  carries none of its own.
+- [ ] 1.3 Apply the restrictive default policy: no connections, no objects, scripts and
+  styles only from itself (T05, T02). Done when an ungranted connection attempt is
+  blocked.
+- [ ] 1.4 Port FreeHand's CSP composer from `html_preview.py`, with attribution (T01,
+  T05). Done when declared domains produce the policy and undeclared ones do not appear.
+- [ ] 1.5 Refuse a resource above 5 MiB and report it on the card (T05). Done when an
+  oversized resource is refused with the reason.
+- [ ] 1.6 Serve an app's own assets from its own origin and report a missing asset on the
+  card (T05). Done when a missing asset is named on the card.
+
+## 2. Mounting
+
+- [ ] 2.1 Mount a card when it scrolls into view and not before (T07). Done when a long
+  document mounts only what is in view.
+- [ ] 2.2 Keep a mounted card mounted as the document scrolls (T07). Done when scrolling
+  away and back does not remount it.
+- [ ] 2.3 Tear a card down only when the document goes, telling the app first (T05). Done
+  when closing the document sends the teardown before the frame is removed.
+- [ ] 2.4 Issue a grant per mounted card and let no grant outlive its card (T05). Done
+  when a reused grant is refused.
+- [ ] 2.5 Ask consent once per server and remember it (T07). Done when the second app
+  from the same server mounts without asking.
+- [ ] 2.6 Mount a plain-HTML app under the restrictive default without widening it (T02).
+  Done when an app declaring no `_meta` mounts and the default is unchanged.
+- [ ] 2.7 Do not advertise view-state persistence (T05). Done when the capability is
+  absent from what we tell apps.
+
+## 3. The card
+
+- [ ] 3.1 Show the codeblock's source before mounting and keep a permanent way to show
+  it afterwards (T07). Done when the source is available before and after.
+- [ ] 3.2 Take the height an app reports, up to a cap, and scroll inside beyond it (T07).
+  Done when an over-tall app is capped and scrolls.
+- [ ] 3.3 Report each failure with its cause and fix: server unreachable, resource
+  missing, resource unservable, app failed to load, app reported an error (T07). Done
+  when each of the five is reachable and named.
+- [ ] 3.4 Leave a block whose attribute names a vanished app alone, and report the fault
+  (T04). Done when the attribute survives and the card explains.
+
+## 4. The chooser and the preference
+
+- [ ] 4.1 Put the chooser in the card's bar beside the language, present before mounting
+  (T08). Done when the choice is visible with nothing mounted.
+- [ ] 4.2 Show two candidates as a pair and more than two as a dropdown; show nothing for
+  one (T08). Done when all three cases behave as specified.
+- [ ] 4.3 Write the choice into the info string as a bare `key=value` token (T04). Done
+  when the file carries the token after a save.
+- [ ] 4.4 Write nothing when a block has never been chosen, and use the first candidate
+  as the fallback (T04, T03). Done when opening an unchosen block leaves the file
+  untouched.
+- [ ] 4.5 Mark the document unsaved on a choice and write only on save, warning at close
+  (T04, T11). Done when choosing does not touch the file and closing warns.
+
+## 5. Verification
+
+- [ ] 5.1 End to end: a document with two `d2` candidates, choose one, save, reopen, and
+  confirm the same app mounts from the file alone (T04, T08). Done when the choice
+  survives a round trip through the file.
+- [ ] 5.2 Confirm nesting works and degrades: mount a nested app, then run under a
+  harness that refuses nested frames (T09). Done when the card falls back to source
+  rather than failing.

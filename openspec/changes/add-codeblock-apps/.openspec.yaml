@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-22
+goal: Mount an app inside a codeblock, let the person choose which, and keep the choice
+  in the document rather than in a database
