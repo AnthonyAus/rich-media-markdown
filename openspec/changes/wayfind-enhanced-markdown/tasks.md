@@ -512,7 +512,7 @@ one ticket per session, research tickets excepted.
     editor is — a ported or existing component versus something written here —
     with the rich editor out of scope, so the choice must not foreclose it.
 
-- [ ] 1.12 **T12 — How is the spec cut into OpenSpec changes?**
+- [ ] 1.12 **T12 — How is the spec cut into OpenSpec changes?** _(claimed)_
   - Type: grilling (HITL). Blocked by: T05, T07, T08, T11.
   - The destination is a set of OpenSpec change proposals, each with specs,
     design and tasks. The decisions now settled have to be cut into changes that
