@@ -77,6 +77,9 @@ export function faultFor(error: unknown): Fault {
   if (/could not be reached|ENOENT|spawn|ECONNREFUSED/i.test(message)) return FAULTS.unreachable;
   if (/served nothing|not found|no such resource/i.test(message)) return FAULTS.noResource;
   if (/not permitted to run/.test(message)) return FAULTS.noConsent;
+  // A harness being stricter than we are is a fact about the harness, not a fault of the
+  // document — and it must not read like one.
+  if (/will not frame|refused to frame|frame-src/.test(message)) return FAULTS.harnessStricter;
   if (/no app is mapped|No app named/.test(message)) return FAULTS.unknownApp;
   return {
     code: "mount-failed",

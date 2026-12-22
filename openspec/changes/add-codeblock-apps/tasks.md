@@ -125,9 +125,21 @@ observable, not when the code exists.
 
 ## 5. Verification
 
-- [ ] 5.1 End to end: a document with two `d2` candidates, choose one, save, reopen, and
-  confirm the same app mounts from the file alone (T04, T08). Done when the choice
-  survives a round trip through the file.
-- [ ] 5.2 Confirm nesting works and degrades: mount a nested app, then run under a
-  harness that refuses nested frames (T09). Done when the card falls back to source
-  rather than failing.
+- [x] 5.1 End to end: a document with two `d2` candidates, choose, and reopen.
+
+  **Re-cut, because the choice no longer persists.** As written this asked to choose, save and
+  reopen *and see the choice* — which the person's decision took away. What it verifies now is
+  the whole behaviour that remains: both blocks open with their own story, the configuration's
+  default is what loads, choosing moves one card and leaves the file untouched, and reopening
+  starts again from the default. `test/verification.test.ts`.
+
+- [x] 5.2 Confirm nesting works and degrades: mount a nested app, then run under a stricter
+  harness. Done when the nested frame appears where framing is declared and the codeblock falls
+  back to its source where it is not, rather than failing.
+
+  **Done, and it is the premise correction made observable.** With nothing declared the policy
+  carries `frame-src 'none'`, so a host must close framing; declaring a domain opens it *and only
+  it*, with no `*` anywhere. When a host refuses to frame, the fault is `harness-stricter` — not
+  a fault of the document — the source stays on screen, and the fix says the block will render
+  wherever apps are allowed. That is the specification's own permission, and it is why this is
+  usable in a host that allows us nothing.
