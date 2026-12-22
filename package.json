@@ -9,7 +9,7 @@
     "rich-media": "./dist/cli.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/build-ui.mjs",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -17,6 +17,7 @@
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
     "jsdom": "^31.3.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

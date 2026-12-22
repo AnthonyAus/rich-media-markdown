@@ -1,0 +1,92 @@
+/**
+ * The View's side of the host bridge: JSON-RPC over `postMessage`.
+ *
+ * A View is an MCP client talking to a host that acts as a server, and the specification is
+ * explicit that no SDK is required for it — the transport is this file's shape and nothing
+ * more. Hand-rolled here so the whole bridge can be driven from a test: a fake parent frame
+ * is an object with a `postMessage` method, which is all this depends on.
+ *
+ * The handshake is the specification's: `initialize`, then
+ * `ui/notifications/initialized`. A host MUST NOT send us anything before the second, so
+ * nothing is listened for until it has been sent.
+ */
+
+export interface JsonRpcMessage {
+  readonly jsonrpc: "2.0";
+  readonly id?: number;
+  readonly method?: string;
+  readonly params?: unknown;
+  readonly result?: unknown;
+  readonly error?: { code: number; message: string };
+}
+
+/** The only thing this needs from the outside world. */
+export interface Postable {
+  postMessage(message: unknown, targetOrigin: string): void;
+  addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
+}
+
+export class Bridge {
+  private nextId = 1;
+  private readonly pending = new Map<
+    number,
+    { resolve(value: unknown): void; reject(error: Error): void }
+  >();
+  private readonly listeners = new Set<(method: string, params: unknown) => void>();
+  private initialised = false;
+
+  constructor(private readonly target: Postable) {
+    target.addEventListener("message", (event) => this.receive(event.data));
+  }
+
+  /** Whether the initialized notification has gone out. */
+  get isInitialised(): boolean {
+    return this.initialised;
+  }
+
+  async request(method: string, params: unknown = {}): Promise<unknown> {
+    const id = this.nextId++;
+    const message: JsonRpcMessage = { jsonrpc: "2.0", id, method, params };
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.target.postMessage(message, "*");
+    });
+  }
+
+  notify(method: string, params: unknown = {}): void {
+    this.target.postMessage({ jsonrpc: "2.0", method, params } satisfies JsonRpcMessage, "*");
+  }
+
+  onMessage(listener: (method: string, params: unknown) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** `initialize`, then the notification a host waits for before sending us anything. */
+  async handshake(clientInfo: { name: string; version: string }): Promise<unknown> {
+    const result = await this.request("initialize", {
+      capabilities: {},
+      clientInfo,
+      protocolVersion: "2025-06-18",
+    });
+    this.notify("ui/notifications/initialized");
+    this.initialised = true;
+    return result;
+  }
+
+  private receive(data: unknown): void {
+    const message = data as JsonRpcMessage | null;
+    if (message === null || typeof message !== "object" || message.jsonrpc !== "2.0") return;
+
+    if (message.id !== undefined && this.pending.has(message.id)) {
+      const waiting = this.pending.get(message.id)!;
+      this.pending.delete(message.id);
+      if (message.error) waiting.reject(new Error(message.error.message));
+      else waiting.resolve(message.result);
+      return;
+    }
+    if (message.method !== undefined) {
+      for (const listener of this.listeners) listener(message.method, message.params);
+    }
+  }
+}

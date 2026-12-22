@@ -6,9 +6,10 @@ chat host, with **codeblock apps** mounted inside its fenced code blocks.
 The directory you name is the Space. Everything nested inside it is managed; nothing above it
 is, and a reference that leaves it is refused rather than followed.
 
-**Status: this is a working server, not yet a working interface.** The Space, the storage, the
-configuration layer, the read path, the write path and a DOM shell are built and tested. What
-is *not* built is mounting — fenced code blocks show their source, but the apps that would
+**Status: the server and the interface are both wired; mounting is not.** A host can list the
+Space's documents, read one, and load the interface — a real document served as an MCP App
+resource, talking to the host over the bridge. What is *not* built is mounting: fenced code
+blocks show their source and say when nothing is mapped to them, but the apps that would
 replace them are not hosted yet. See [What is not built yet](#what-is-not-built-yet).
 
 ## Requirements
@@ -60,7 +61,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
 
 ## Tools
 
-Three, all read-only. There is no write tool and no search tool, on purpose: search stays with
+Three tools, all read-only, plus one resource. There is no write tool and no search tool, on purpose: search stays with
 the tools and skills that already exist over this storage, and a write path is not exposed to a
 chat host at all.
 
@@ -75,7 +76,26 @@ following a link inside a rendered document does the same thing. Both go through
 containment check.
 
 Every tool carries `_meta.ui` naming the interface it renders through, so a host that
-renders applications can render them. The URI is `ui://rich-media-markdown/viewer.html`.
+renders applications can render them.
+
+### The interface
+
+| Resource | MIME type |
+|---|---|
+| `ui://rich-media-markdown/viewer.html` | `text/html;profile=mcp-app` |
+
+It is one self-contained document: the shell's code is bundled **inside** it rather than
+fetched beside it, because a host puts the resource in an iframe and there is no second
+request for it to make. `npm run build` produces it (`dist/ui/viewer.html`, about 11 KB);
+the server refuses to serve the unbundled template rather than put an empty page on screen.
+
+Inside the iframe the interface is an **MCP client**: it handshakes with `initialize`, sends
+`ui/notifications/initialized` — a host must not send anything before that — and then asks
+for documents through `tools/call`. It holds no copy of the Space.
+
+No `ui.csp` is declared, which is the strictest answer available: with no `frameDomains` a
+host must apply `frame-src 'none'`, and we have no nested frames yet. Declaring origins we
+do not use would be granting ourselves permission we cannot justify.
 
 ## Configuration
 
@@ -109,9 +129,9 @@ The honest state of the fence:
 
 - **A fenced code block shows its source, and names the problem when nothing is mapped to its
   language.** It does not mount an app. Hosting is `add-codeblock-apps`, unbuilt.
-- **The interface is not wired into the server.** The shell — file tree, URL, command bar,
-  document view, configuration panel, write path — is built and tested under jsdom, but there is
-  no bundle or resource that serves it to a host yet.
+- **The interface renders with the plain renderer.** The editor arrives with source editing;
+  bundling a browser editor into the first servable interface would have meant two changes
+  landing together instead of one.
 - **No previews origin.** Mounted apps would run in a second origin with a strict CSP; that
   arrives with hosting.
 - **Re-rendering on change.** Documents can be watched; cards re-rendering live as the source
@@ -142,7 +162,8 @@ removes it afterwards.
 | `src/edit/` | The write path: when a save happens and what it costs |
 | `src/editor/` | Milkdown with our own code block |
 | `src/shell/` | The interface: tree, URL, history, command bar, document view |
-| `src/server/` | The MCP server |
+| `src/server/` | The MCP server and the resource it serves |
+| `src/ui/` | The View: the host bridge and the entry a host loads |
 
 `GLOSSARY.md` defines the vocabulary — **Space**, **View**, **Nested Host**, **Storage**,
 **Mount**, **Edit Mode** — and the words here mean what it says.

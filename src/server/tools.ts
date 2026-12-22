@@ -21,7 +21,9 @@ export interface ToolDeps {
  * type the specification requires. We hold ourselves to the rules we enforce on others: a
  * tool that offers an interface declares one, and declares it in the shape a host looks for.
  */
-export const UI_RESOURCE_URI = "ui://rich-media-markdown/viewer.html";
+import { registerViewer, VIEWER_URI } from "./resource.js";
+
+export const UI_RESOURCE_URI = VIEWER_URI;
 export const UI_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
 
 function uiMeta(): Record<string, unknown> {
@@ -30,6 +32,7 @@ function uiMeta(): Record<string, unknown> {
 
 export function createServer({ space, storage }: ToolDeps): McpServer {
   const server = new McpServer({ name: "rich-media-markdown", version: "0.0.0" });
+  registerViewer(server);
 
   server.registerTool(
     "list_documents",

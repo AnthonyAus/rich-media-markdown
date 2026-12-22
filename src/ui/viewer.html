@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" data-viewer="rich-media">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Space</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; }
+      #app { display: flex; flex-direction: column; height: 100vh; }
+      .command-bar { display: flex; gap: .4rem; align-items: center; padding: .4rem .6rem;
+                     border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+      .command-bar button { font: inherit; padding: .2rem .5rem; }
+      .body { display: flex; flex: 1; min-height: 0; }
+      .tree { inline-size: 15rem; overflow: auto; border-inline-end: 1px solid
+              color-mix(in srgb, currentColor 18%, transparent); padding: .4rem; }
+      .tree button { display: block; inline-size: 100%; text-align: start; font: inherit;
+                     border: 0; background: none; padding: .1rem .2rem; cursor: pointer; }
+      .document-view { flex: 1; overflow: auto; padding: .8rem 1.2rem; }
+      .config-panel, .toc-panel { padding: .6rem; overflow: auto; }
+      .notice { padding: .4rem .6rem; background: color-mix(in srgb, currentColor 8%, transparent); }
+      .card { border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+              padding: .5rem; margin: .5rem 0; }
+      .card.unmapped { border-style: dashed; }
+      .src { margin: 0; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <!-- The View is served as one document with its script inside it: a host fetches this
+         resource and puts it in an iframe, so there is nothing else to fetch alongside. -->
+    <div id="app"></div>
+    <!--BUNDLE-->
+  </body>
+</html>
