@@ -33,12 +33,15 @@ import {
  */
 const SkillsListRequest = z.looseObject({
   method: z.literal("skills/list"),
+  // Absent, which is what a real host sends when it has no cursor. A `null` params is not a legal
+  // JSON-RPC request and is dropped before any schema sees it, so tolerating it here would only
+  // imply we handle something we never get to.
   params: z.looseObject({ cursor: z.string().optional() }).optional(),
 });
 
 const SkillsGetRequest = z.looseObject({
   method: z.literal("skills/get"),
-  params: z.looseObject({ uri: z.string().optional() }).optional(),
+  params: z.looseObject({ uri: z.string().optional() }).nullish(),
 });
 
 /** What we declare in our capabilities. */

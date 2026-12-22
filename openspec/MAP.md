@@ -13,6 +13,20 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**FreeHand implements SEP-2640 as a host, and reading it settled two things.** It is the client: it
+detects the extension in a server's capabilities, paginates `skills/list`, fetches by `skills/get`,
+verifies each file's size and SHA-256 against the manifest, refuses a skill declaring no files or
+past 512 files or 16 MiB, and keeps the person's grants under `mcp_skill_trust` — pinning digests so
+a later swap can be told from the grant, and quarantining a skill that changed. Our server is on the
+other side of that, and now satisfies its gates.
+
+**Then I chased a conformance bug that did not exist.** FreeHand's client calls
+`self.request("skills/list", {"cursor": c} if c else None)`, and I read the `None` and concluded it
+sent `params: null` — which our server does drop, silently, and which is not legal JSON-RPC anyway.
+Its own `request` omits the field when the value is falsy, so the real first page has **no params**.
+Reading a caller's argument is not reading the message; I checked the wrong line.
+
+
 **Skills are a real extension, and I had it wrong.** I concluded there was no skill primitive in
 MCP because the SDK has none and the apps extension never mentions one — then the person pointed
 at `modelcontextprotocol.io/extensions/skills/overview`, where **SEP-2640 is Final** and the

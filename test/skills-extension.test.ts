@@ -111,6 +111,33 @@ describe("listing and getting a skill", () => {
     ).rejects.toMatchObject({ code: -32602 });
   });
 
+  it("lists with no params, which is what a host sends when it has no cursor", async () => {
+    // FreeHand builds `{"cursor": c} if c else None` and then omits the field when it is falsy, so
+    // the first request has no params at all. Requiring one would refuse a real host's first page.
+    const result = (await raw.request({ method: "skills/list" }, z.looseObject({}))) as {
+      skills: unknown[];
+    };
+    expect(result.skills.length).toBe(1);
+  });
+
+  it("stays inside what a host accepts before it reads anything", async () => {
+    // FreeHand refuses a skill declaring no files, past 512 files, or past 16 MiB of them, before
+    // it reads a byte. A server that exceeded those would be refused outright.
+    const entry = skillEntry();
+    expect(entry.resources.length).toBeGreaterThan(0);
+    expect(entry.resources.length).toBeLessThanOrEqual(512);
+    expect(entry.resources.reduce((sum, file) => sum + file.size, 0)).toBeLessThanOrEqual(16 * 1024 * 1024);
+  });
+
+  it("lists in a shape whose first page is the whole list", async () => {
+    // A host paginates until a page carries no nextCursor. One with a single skill must not send
+    // a cursor, or the host would keep asking.
+    const page = (await raw.request({ method: "skills/list", params: {} }, z.looseObject({}))) as {
+      nextCursor?: string;
+    };
+    expect(page.nextCursor).toBeUndefined();
+  });
+
   it("serves each skill file through resources/read", async () => {
     for (const file of skillFiles()) {
       const read = (await client.readResource({ uri: file.uri })) as { contents: { text?: string }[] };
