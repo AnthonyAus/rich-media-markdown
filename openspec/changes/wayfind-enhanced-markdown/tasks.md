@@ -448,7 +448,7 @@ one ticket per session, research tickets excepted.
     plain document viewer, since FreeHand's shell is built around a chat session
     and ours is not.
 
-- [ ] 1.11 **T11 — How does source editing write back to the Space?**
+- [ ] 1.11 **T11 — How does source editing write back to the Space?** _(claimed)_
   - Type: grilling (HITL). Blocked by: T04, T06.
   - The v1 app edits: a text editor over a Document, writing back into the Space.
     A Codeblock Preference write already touches the file, so editing and
