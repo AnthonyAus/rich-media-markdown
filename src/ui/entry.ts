@@ -75,7 +75,7 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
   const root = options.root ?? document.getElementById("app") ?? document.body;
 
   // The host must not send us anything before this goes out.
-  await bridge.handshake({ name: "rich-media-markdown", version: "0.0.0" });
+  const loaded0 = await bridge.handshake({ name: "rich-media-markdown", version: "0.0.0" });
 
   let configuration: Configuration = { servers: {}, mappings: {} };
   const loaded = await bridge.request("tools/call", {
@@ -91,6 +91,13 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
       // Not ours to read; the shell says what it can see.
     }
   }
+
+  // What the host said it can do, from the handshake. A View MUST NOT ask for a mode the host has
+  // not said it has, so this is read before the shell is built rather than guessed at later.
+  const hello = (loaded0 as { hostContext?: { availableDisplayModes?: string[]; displayMode?: string } }) ?? {};
+  const hostContext = hello.hostContext ?? {};
+  const available = hostContext.availableDisplayModes ?? [];
+  let current = hostContext.displayMode ?? "inline";
 
   const storage = new HostStorage(bridge);
   const shell = new Shell({
@@ -113,8 +120,31 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     },
     hasUnsavedEdits: () => false,
     setUnsavedEdits: () => {},
+    displayModes: () => ({ available, current }),
+    setDisplayMode: async (mode: string) => {
+      const result = (await bridge.request("ui/request-display-mode", { mode })) as { mode?: string };
+      // The host answers with the mode it ended up in, which is not always the one asked for.
+      current = result?.mode ?? mode;
+      if (current !== mode) shell.setFullScreen(current === "fullscreen");
+    },
   });
   await shell.start();
+  shell.setFullScreen(current === "fullscreen");
+
+  // A host may change how it shows the View without asking us, and the browser may change it under
+  // the fullscreen API. Both are the same question: are we filling the screen right now?
+  bridge.onMessage((method, params) => {
+    if (method !== "ui/notifications/host-context-changed") return;
+    const changed = (params ?? {}) as { displayMode?: string };
+    if (changed.displayMode) {
+      current = changed.displayMode;
+      shell.setFullScreen(current === "fullscreen");
+    }
+  });
+  globalThis.document?.addEventListener("fullscreenchange", () => {
+    shell.setFullScreen(Boolean(globalThis.document?.fullscreenElement));
+  });
+
   return shell;
 }
 

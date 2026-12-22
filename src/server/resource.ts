@@ -69,7 +69,9 @@ export function registerViewer(server: McpServer): void {
       description: "The interface for browsing a Space: its tree, its documents, its command bar.",
       mimeType: VIEWER_MIME_TYPE,
       // No csp declared on purpose — see the note at the top of this file.
-      _meta: {},
+      // The modes the View can be shown in. A server SHOULD declare these; a host that has them
+      // knows before it renders whether a control we offer is one it can honour.
+      _meta: { ui: { availableDisplayModes: ["inline", "fullscreen"] } },
     },
     async () => {
       const text = await readViewer();

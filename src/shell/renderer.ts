@@ -3,6 +3,8 @@
  * shell can be tested without an editor and the editor can change without the shell.
  */
 
+import { parseFrontMatter, renderFrontMatter } from "./front-matter.js";
+
 export interface RenderedCodeBlock {
   readonly language: string;
   readonly meta: string;
@@ -11,6 +13,8 @@ export interface RenderedCodeBlock {
 
 export interface RenderedDocument {
   readonly html: string;
+  /** What the document opens with, when it opens with front matter. */
+  readonly frontMatter?: { readonly block: string; readonly fields: readonly { key: string; value: string }[] };
   readonly codeBlocks: readonly RenderedCodeBlock[];
   /** Headings, for the table of contents. */
   readonly headings: readonly { level: number; text: string; id: string }[];
@@ -26,8 +30,19 @@ export type Renderer = (markdown: string) => RenderedDocument;
 export const simpleRenderer: Renderer = (markdown) => {
   const collected: { level: number; text: string; id: string }[] = [];
   const codeBlocks: RenderedCodeBlock[] = [];
-  const lines = markdown.split("\n");
-  const out: string[] = [];
+
+  // The front matter is not prose, and showing `---` as two rules with the fields as paragraphs
+  // throws away the only structure the block has.
+  const frontMatter = parseFrontMatter(markdown);
+  let body = markdown;
+  const leading: string[] = [];
+  if (frontMatter) {
+    body = markdown.slice(frontMatter.end);
+    leading.push(renderFrontMatter(frontMatter));
+  }
+
+  const lines = body.split("\n");
+  const out: string[] = [...leading];
   let index = 0;
 
   while (index < lines.length) {
@@ -72,7 +87,14 @@ export const simpleRenderer: Renderer = (markdown) => {
     out.push(`<p>${inline(paragraph.join(" "))}</p>`);
   }
 
-  return { html: out.join("\n"), codeBlocks, headings: collected };
+  return {
+    html: out.join("\n"),
+    codeBlocks,
+    headings: collected,
+    ...(frontMatter
+      ? { frontMatter: { block: frontMatter.block, fields: [...frontMatter.fields] } }
+      : {}),
+  };
 };
 
 /** Links are the one inline thing the shell has to act on, so they get a marker. */

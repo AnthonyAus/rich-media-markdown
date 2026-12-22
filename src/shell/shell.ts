@@ -28,6 +28,13 @@ export interface ShellDeps {
   hasUnsavedEdits(): boolean;
   setUnsavedEdits(dirty: boolean): void;
   onOpen?(relativePath: string): void;
+  /**
+   * The display modes this host can show, and the one it is showing now. Absent means the host has
+   * said nothing, and the shell falls back to filling the browser window itself.
+   */
+  displayModes?(): { available: readonly string[]; current: string };
+  /** Ask the host to show the View another way. Refusing is the host's to do. */
+  setDisplayMode?(mode: string): Promise<void>;
   /** Resolve a link written in a document. Absent means links do nothing yet. */
   resolveLink?(target: string, containingDocument: string): string | undefined;
   /**
@@ -127,6 +134,7 @@ export class Shell {
       this.deps.drawConfiguration?.();
     });
     this.elements["toc"] = button(bar, "toc", "Contents", () => this.toggle("toc-panel"));
+    this.elements["fullscreen"] = button(bar, "fullscreen", "Full screen", () => this.toggleFullScreen());
     this.elements["comment"] = button(bar, "comment", "Comment", () => this.startComment());
     this.elements["comment"].setAttribute("aria-disabled", "true");
     this.elements["comment"].title = "The comment mini-chat is not decided yet (T19).";
@@ -143,7 +151,57 @@ export class Shell {
 
   /** The five things the bar holds, in order. Search is not among them. */
   commandBarContents(): string[] {
-    return ["mode", "save", "config", "toc", "comment"].map((key) => this.elements[key]?.className ?? "");
+    return ["mode", "save", "config", "toc", "fullscreen", "comment"].map(
+      (key) => this.elements[key]?.className ?? "",
+    );
+  }
+
+  /**
+   * Fill the screen, or come back.
+   *
+   * The host is asked first, because a host that shows this View decides how big it may be: it has
+   * the last word and it tells us what it can do. A host that says nothing gets the browser's own
+   * fullscreen, which fills the window rather than the page's slot — a worse answer, and better
+   * than a control that does nothing.
+   */
+  async toggleFullScreen(): Promise<void> {
+    const root = this.deps.root;
+    const wanted = this.isFullScreen ? "inline" : "fullscreen";
+
+    const modes = this.deps.displayModes?.() ?? { available: [], current: "inline" };
+    if (modes.available.includes(wanted)) {
+      try {
+        await this.deps.setDisplayMode?.(wanted);
+        // The shell asked, so the shell records what it asked for; a host that ends up elsewhere
+        // says so through host-context-changed, and that corrects it.
+        this.setFullScreen(wanted === "fullscreen");
+        return;
+      } catch {
+        // The host refused; falling back is better than stopping.
+      }
+    }
+    if (wanted === "fullscreen") {
+      try {
+        await root.requestFullscreen?.();
+      } catch {
+        this.showNotice("This host will not show the View full screen.");
+      }
+      return;
+    }
+    if (globalThis.document?.fullscreenElement) await globalThis.document.exitFullscreen?.();
+  }
+
+  get isFullScreen(): boolean {
+    return this.elements["fullscreen"]?.dataset["mode"] === "fullscreen";
+  }
+
+  /** Called when the way the View is shown changes, whichever way it changed. */
+  setFullScreen(on: boolean): void {
+    const button = this.elements["fullscreen"];
+    if (!button) return;
+    button.dataset["mode"] = on ? "fullscreen" : "inline";
+    button.textContent = on ? "Close" : "Full screen";
+    button.setAttribute("aria-pressed", String(on));
   }
 
   hasSearch(): boolean {

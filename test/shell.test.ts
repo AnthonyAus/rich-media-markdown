@@ -171,10 +171,46 @@ describe("the shell", () => {
     expect((dom.window.document.querySelector(".config-panel") as HTMLElement).hidden).toBe(false);
   });
 
-  it("holds exactly the five things, and no search", () => {
-    expect(shell.commandBarContents()).toHaveLength(5);
+  it("holds the things it settled on, and no search", () => {
+    // T10 settled five: mode, save, config, toc, comment. Full screen is a sixth, asked for later,
+    // and it amends that rather than quietly widening it — the count is the point of the test.
+    expect(shell.commandBarContents()).toHaveLength(6);
     expect(shell.hasSearch()).toBe(false);
     expect(dom.window.document.querySelector(".command-bar input")).toBeNull();
+  });
+
+  it("asks the host for full screen when the host has said it can", async () => {
+    const asked: string[] = [];
+    const askedShell = makeShell({
+      displayModes: () => ({ available: ["inline", "fullscreen"], current: "inline" }),
+      setDisplayMode: async (mode: string) => { asked.push(mode); },
+    });
+    click(dom.window.document.querySelector('[data-role="fullscreen"]'));
+    await settle();
+    expect(asked).toEqual(["fullscreen"]);
+    expect(askedShell.isFullScreen).toBe(true);
+  });
+
+  it("does not ask for a mode the host has not said it has", async () => {
+    // A View MUST check the mode is available before requesting it; asking anyway would leave the
+    // View waiting on a size that never comes.
+    let requested = 0;
+    makeShell({
+      displayModes: () => ({ available: ["inline"], current: "inline" }),
+      setDisplayMode: async () => { requested += 1; },
+    });
+    click(dom.window.document.querySelector('[data-role="fullscreen"]'));
+    await settle();
+    expect(requested).toBe(0);
+  });
+
+  it("says which way the control goes, so full screen is a state and not a moment", () => {
+    shell.setFullScreen(true);
+    const button = dom.window.document.querySelector('[data-role="fullscreen"]');
+    expect(button?.textContent).toBe("Close");
+    expect(button?.getAttribute("aria-pressed")).toBe("true");
+    shell.setFullScreen(false);
+    expect(button?.textContent).toBe("Full screen");
   });
 
   it("switches modes over the same document", async () => {
