@@ -102,6 +102,12 @@ renders applications can render them.
 Three prompts sit beside them: `how_do_i_use_this`, `how_do_i_map_an_app` and
 `why_is_my_codeblock_showing_its_source`.
 
+The server declares **two extensions** in its capabilities: `io.modelcontextprotocol/ui`, which is
+how a host is told this is an application server rather than one that happens to serve HTML, and
+`io.modelcontextprotocol/skills`. The first was missing until it was found by installing into
+FreeHand and watching it compute a flag that nothing consumed — working by luck rather than by
+design, and one host change away from refusing an app that was serving perfectly well.
+
 It is one self-contained document: the shell's code is bundled **inside** it rather than
 fetched beside it, because a host puts the resource in an iframe and there is no second
 request for it to make. `npm run build` produces it (`dist/ui/viewer.html`, about 19 KB);
@@ -228,7 +234,7 @@ skills. They are cut from the same text, so they cannot contradict it.
 ## Test
 
 ```sh
-npm test              # 316 tests in 37 files
+npm test              # 319 tests in 37 files
 npm run typecheck     # typecheck src and test together
 ```
 

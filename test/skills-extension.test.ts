@@ -10,6 +10,7 @@ import { Space } from "../src/space/space.js";
 import { FilesystemStorage } from "../src/storage/filesystem.js";
 import { createServer } from "../src/server/tools.js";
 import { SKILLS_EXTENSION, SKILL_MD_URI, SKILL_ROOT, skillEntry, skillFiles } from "../src/skill/files.js";
+import { APPS_EXTENSION, VIEWER_MIME, appsExtensionDeclaration } from "../src/server/apps.js";
 
 let outside: string;
 let client: Client;
@@ -143,6 +144,44 @@ describe("listing and getting a skill", () => {
       const read = (await client.readResource({ uri: file.uri })) as { contents: { text?: string }[] };
       expect(read.contents[0]?.text).toBeTruthy();
     }
+  });
+});
+
+describe("declaring that we are an app server", () => {
+  it("declares the MCP Apps extension beside the Skills one", async () => {
+    // We serve `text/html;profile=mcp-app` and name a ui:// resource in every tool's _meta, so we
+    // are an application in every way that matters. The capability is how a host is *told*, and a
+    // host that gates rendering on it would otherwise refuse a server that works.
+    const result = (await raw.request(
+      {
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "t", version: "1" },
+        },
+      },
+      z.looseObject({}),
+    )) as { capabilities: Record<string, Record<string, unknown>> };
+    const extensions = result.capabilities["extensions"] ?? {};
+    expect(Object.keys(extensions).sort()).toEqual(
+      [SKILLS_EXTENSION, APPS_EXTENSION].sort(),
+    );
+  });
+
+  it("says nothing it does not know", () => {
+    // The specification gives `mimeTypes` to the client, which says what it can render. A server
+    // declaring apps has nothing further to add.
+    expect(appsExtensionDeclaration()).toEqual({});
+  });
+
+  it("declares the MIME type it actually serves", async () => {
+    const resources = (await raw.request(
+      { method: "resources/list", params: {} },
+      z.looseObject({}),
+    )) as { resources: { uri: string; mimeType?: string }[] };
+    const viewer = resources.resources.find((r) => r.uri.startsWith("ui://"));
+    expect(viewer?.mimeType).toBe(VIEWER_MIME);
   });
 });
 

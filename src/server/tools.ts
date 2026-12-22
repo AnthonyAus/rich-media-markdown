@@ -37,6 +37,7 @@ import type { Loaded } from "../mount/loader.js";
 import { registerViewer, VIEWER_URI } from "./resource.js";
 import { registerSkill } from "./skill.js";
 import { SKILLS_EXTENSION, registerSkills, skillsExtensionDeclaration } from "./skills.js";
+import { APPS_EXTENSION, appsExtensionDeclaration } from "./apps.js";
 
 export const UI_RESOURCE_URI = VIEWER_URI;
 export const UI_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
@@ -52,7 +53,10 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
     { name: "rich-media-markdown", version: "0.0.0" },
     {
       capabilities: {
-        extensions: { [SKILLS_EXTENSION]: skillsExtensionDeclaration() },
+        extensions: {
+          [APPS_EXTENSION]: appsExtensionDeclaration(),
+          [SKILLS_EXTENSION]: skillsExtensionDeclaration(),
+        },
       },
     },
   );

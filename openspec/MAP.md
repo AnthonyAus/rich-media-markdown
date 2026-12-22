@@ -18,7 +18,7 @@ answers, publishes its skill and serves its View — FreeHand reads back a `view
 identical to `dist/ui/viewer.html`, and resolves `ui.resourceUri` from the `_meta.ui` every tool
 declares.
 
-**The gap: we never declare `io.modelcontextprotocol/ui`.** We serve
+**The gap, now closed: we never declared `io.modelcontextprotocol/ui`.** We serve
 `text/html;profile=mcp-app` and put `_meta.ui` on all five tools, so we are an app server in every
 way that matters today — but we do not say so in our capabilities. FreeHand computes a flag from
 exactly that (`self.ui`, commented as *"the server acknowledged the MCP Apps extension in its
