@@ -86,3 +86,22 @@ describe("the server's tool surface", () => {
     expect(text).toMatch(/is outside/);
   });
 });
+
+describe("the rules we enforce on others, applied to ourselves", () => {
+  it("declares a ui:// resource on every tool", async () => {
+    const { tools } = await client.listTools();
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) {
+      const ui = tool._meta as { ui?: { resourceUri?: string } } | undefined;
+      expect(ui?.resourceUri, `${tool.name} offers no interface`).toMatch(/^ui:\/\//);
+    }
+  });
+
+  it("names one interface for the whole Space, not one per tool", async () => {
+    const { tools } = await client.listTools();
+    const uris = new Set(
+      tools.map((tool) => (tool._meta as { ui?: { resourceUri?: string } } | undefined)?.ui?.resourceUri),
+    );
+    expect(uris.size).toBe(1);
+  });
+});
