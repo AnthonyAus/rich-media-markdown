@@ -36,6 +36,7 @@ import { chooseCandidate } from "../config/choice.js";
 import type { Loaded } from "../mount/loader.js";
 import { registerViewer, VIEWER_URI } from "./resource.js";
 import { registerSkill } from "./skill.js";
+import { SKILLS_EXTENSION, registerSkills, skillsExtensionDeclaration } from "./skills.js";
 
 export const UI_RESOURCE_URI = VIEWER_URI;
 export const UI_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
@@ -45,10 +46,20 @@ function uiMeta(): Record<string, unknown> {
 }
 
 export function createServer({ space, storage, apps }: ToolDeps): McpServer {
-  const server = new McpServer({ name: "rich-media-markdown", version: "0.0.0" });
+  // The Skills extension is declared alongside the resources capability, which the specification
+  // requires both of. A client issues skills/list and skills/get only after observing it.
+  const server = new McpServer(
+    { name: "rich-media-markdown", version: "0.0.0" },
+    {
+      capabilities: {
+        extensions: { [SKILLS_EXTENSION]: skillsExtensionDeclaration() },
+      },
+    },
+  );
   registerViewer(server);
   // The guidance travels with the server rather than in someone's home directory.
   registerSkill(server);
+  registerSkills(server);
 
   server.registerTool(
     "list_documents",

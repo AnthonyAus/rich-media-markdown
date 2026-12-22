@@ -107,7 +107,12 @@ node dist/cli.js markdown mcp /path/to/space
 The server speaks JSON-RPC over stdio and reports its previews origin on stderr. It exits when
 its host does.`;
 
-/** The document, frontmatter and body, in Agent Skills' shape. */
+/**
+ * The document, frontmatter and body, in Agent Skills' shape.
+ *
+ * One builder for one document: a host verifies each file's size and SHA-256 against the
+ * manifest, so two builders producing two byte sequences would fail every verification.
+ */
 export function skillDocument(): string {
   return [
     "---",

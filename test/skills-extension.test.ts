@@ -1,0 +1,135 @@
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { z } from "zod";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Space } from "../src/space/space.js";
+import { FilesystemStorage } from "../src/storage/filesystem.js";
+import { createServer } from "../src/server/tools.js";
+import { SKILLS_EXTENSION, SKILL_MD_URI, SKILL_ROOT, skillEntry, skillFiles } from "../src/skill/files.js";
+
+let outside: string;
+let client: Client;
+let raw: Client;
+
+beforeEach(async () => {
+  outside = realpathSync(mkdtempSync(path.join(tmpdir(), "skills-test-")));
+  const root = path.join(outside, "space");
+  mkdirSync(root);
+  writeFileSync(path.join(root, "index.md"), "# Root\n");
+  const space = new Space({ root });
+  const server = createServer({ space, storage: new FilesystemStorage(space) });
+  // One pair, one client. Two clients on one end of a linked pair is not a thing.
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: "test", version: "0.0.0" });
+  raw = client;
+  await Promise.all([server.connect(b), client.connect(a)]);
+});
+
+afterEach(() => {
+  rmSync(outside, { recursive: true, force: true });
+});
+
+describe("declaring the extension", () => {
+  it("declares the resources capability and the extension together", async () => {
+    const result = (await raw.request(
+      {
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "t", version: "1" },
+        },
+      },
+      z.looseObject({}),
+    )) as { capabilities: Record<string, unknown> };
+    expect(result.capabilities["resources"]).toBeTruthy();
+    expect(result.capabilities["extensions"]).toBeTruthy();
+    const declared = (result.capabilities["extensions"] as Record<string, Record<string, unknown>>)[SKILLS_EXTENSION];
+    expect(declared).toBeTruthy();
+    expect(declared!["directoryRead"]).toBe(true);
+  });
+
+  it("names the extension the specification names", () => {
+    expect(SKILLS_EXTENSION).toBe("io.modelcontextprotocol/skills");
+  });
+});
+
+describe("listing and getting a skill", () => {
+  it("lists it with its frontmatter preserved and a complete manifest", async () => {
+    const result = (await raw.request({ method: "skills/list", params: {} }, z.looseObject({}))) as {
+      resultType: string; ttlMs: number; cacheScope: string;
+      skills: { uri: string; frontmatter: Record<string, string>; resources: { uri: string; digest: string; size: number }[] }[];
+    };
+    expect(result.resultType).toBe("complete");
+    expect(result.ttlMs).toBeGreaterThan(0);
+    expect(result.cacheScope).toBe("public");
+
+    const entry = result.skills[0]!;
+    expect(entry.uri).toBe(SKILL_MD_URI);
+    expect(Object.keys(entry.frontmatter).sort()).toEqual(["description", "name"]);
+    expect(entry.resources.map((r) => r.uri).sort()).toEqual(skillFiles().map((f) => f.uri).sort());
+    for (const file of entry.resources) {
+      expect(file.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+      expect(file.size).toBeGreaterThan(0);
+    }
+  });
+
+  it("computes the manifest from the bytes it actually serves", async () => {
+    for (const listed of skillEntry().resources) {
+      const file = skillFiles().find((f) => f.uri === listed.uri)!;
+      const bytes = Buffer.from(file.text, "utf8");
+      expect(listed.size).toBe(bytes.byteLength);
+      expect(listed.digest).toBe(`sha256:${createHash("sha256").update(bytes).digest("hex")}`);
+      const read = (await client.readResource({ uri: file.uri })) as { contents: { text?: string }[] };
+      const served = Buffer.from(read.contents[0]?.text ?? "", "utf8");
+      expect(served.byteLength).toBe(listed.size);
+      expect(`sha256:${createHash("sha256").update(served).digest("hex")}`).toBe(listed.digest);
+    }
+  });
+
+  it("gets one by URI, independently of listing", async () => {
+    const result = (await raw.request(
+      { method: "skills/get", params: { uri: SKILL_MD_URI } },
+      z.looseObject({}),
+    )) as {
+      resultType: string; skill: { uri: string };
+    };
+    expect(result.resultType).toBe("complete");
+    expect(result.skill.uri).toBe(SKILL_MD_URI);
+  });
+
+  it("refuses an unknown URI as invalid params, which stops loading", async () => {
+    await expect(
+      raw.request(
+        { method: "skills/get", params: { uri: "skill://nope/SKILL.md" } },
+        z.looseObject({}),
+      ),
+    ).rejects.toMatchObject({ code: -32602 });
+  });
+
+  it("serves each skill file through resources/read", async () => {
+    for (const file of skillFiles()) {
+      const read = (await client.readResource({ uri: file.uri })) as { contents: { text?: string }[] };
+      expect(read.contents[0]?.text).toBeTruthy();
+    }
+  });
+});
+
+describe("the rules a SKILL.md must satisfy", () => {
+  it("begins with frontmatter carrying a name and a description", async () => {
+    const read = (await client.readResource({ uri: SKILL_MD_URI })) as { contents: { text?: string }[] };
+    const text = read.contents[0]?.text ?? "";
+    expect(text.startsWith("---\nname: ")).toBe(true);
+    expect(text).toContain("\ndescription: ");
+  });
+
+  it("lives in a directory whose last segment is its name", () => {
+    const parent = SKILL_MD_URI.slice("skill://".length).split("/")[0];
+    expect(parent).toBe("rich-media-markdown");
+    expect(SKILL_ROOT).toBe("skill://rich-media-markdown");
+  });
+});

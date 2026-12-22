@@ -12,13 +12,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import {
-  SKILL_BODY,
-  SKILL_DESCRIPTION,
-  SKILL_NAME,
-  SKILL_RESOURCE_URI,
-  skillDocument,
-} from "../skill/guidance.js";
+import { SKILL_BODY, SKILL_DESCRIPTION } from "../skill/guidance.js";
 
 const QUESTIONS = [
   {
@@ -39,19 +33,6 @@ const QUESTIONS = [
 ] as const;
 
 export function registerSkill(server: McpServer): void {
-  server.registerResource(
-    "skill",
-    SKILL_RESOURCE_URI,
-    {
-      title: "How to use this server",
-      description: SKILL_DESCRIPTION,
-      mimeType: "text/markdown",
-    },
-    async () => ({
-      contents: [{ uri: SKILL_RESOURCE_URI, mimeType: "text/markdown", text: skillDocument() }],
-    }),
-  );
-
   for (const question of QUESTIONS) {
     server.registerPrompt(
       question.name,

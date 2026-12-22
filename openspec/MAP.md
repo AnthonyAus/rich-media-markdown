@@ -13,6 +13,21 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
+**Skills are a real extension, and I had it wrong.** I concluded there was no skill primitive in
+MCP because the SDK has none and the apps extension never mentions one — then the person pointed
+at `modelcontextprotocol.io/extensions/skills/overview`, where **SEP-2640 is Final** and the
+extension is `io.modelcontextprotocol/skills`.
+
+**The lesson is about where I looked.** I checked the SDK and one extension, found nothing, and
+generalised to the protocol. The absence of a thing in the place I checked is not evidence about
+the whole. SDK support is still being implemented for this extension, which is exactly why the SDK
+said nothing.
+
+Implemented as specified: the extension declared in capabilities, `skills/list` and `skills/get`,
+files served through `resources/read`, a manifest of SHA-256 digests and sizes **computed from the
+bytes served**, frontmatter preserved, and an unknown URI refused as Invalid params (-32602) —
+which the specification names and which I had first got wrong as -32603.
+
 **A codeblock's choice is not persistent** (the person's decision, 2026-12-22). Toggling a
 candidate changes **that card instance and nothing else**: it is not written back into the info
 string, and it does not mark the document dirty. What loads is the default — the first candidate
