@@ -12,7 +12,7 @@
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { ReadResourceResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { ListToolsResultSchema, ReadResourceResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Candidate, Configuration, ServerEntry } from "../config/config.js";
 
@@ -60,6 +60,22 @@ export class ServerPool {
       throw new Error(`That server served nothing at ${candidate.uri}`);
     }
     return first.text;
+  }
+
+  /**
+   * The tools an app's server registered.
+   *
+   * A receiver is found by the tool it registered, and the only way to know which that is is
+   * to ask. Learning it once per connection is enough: a server that gains a tool while we are
+   * connected is a change nobody asked us to track.
+   */
+  async toolsFor(server: string): Promise<{ name: string; description?: string | undefined }[]> {
+    const connection = await this.connection(server);
+    const result = await connection.client.request(
+      { method: "tools/list", params: {} },
+      ListToolsResultSchema,
+    );
+    return result.tools.map((tool) => ({ name: tool.name, description: tool.description ?? undefined }));
   }
 
   /** Whether this pool can even begin: the named server must be configured. */
