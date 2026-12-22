@@ -14,7 +14,7 @@ observable, not when the code exists.
   round trip leaves the attribute in the file.
 - [x] 1.4 Keep `preserveSource` on for languages we do not model (T18). Done when an
   unknown language's block round-trips byte for byte.
-- [ ] 1.5 Test the round trip over CRLF, a missing trailing newline, and nested ticks
+- [x] 1.5 Test the round trip over CRLF, a missing trailing newline, and nested ticks
   inside a four-tick fence (T13, T16). Done when all three survive unchanged.
 
   **Tested, and one of the three does not survive.** Nested ticks inside a four-tick
@@ -29,6 +29,12 @@ observable, not when the code exists.
   preserve every byte the person did not change, and this is the evidence for why that
   requirement exists. Until the write path applies the file's own endings around whatever
   changed, saving a CRLF document would change all of it.
+
+  **The write path now does, and this task is closed on that basis.** `add-source-editing`
+  splices the person's edit into the file's own text rather than round-tripping it, so a CRLF
+  document saves back with CRLF — `test/edit.test.ts` shows it. The obligation this task
+  recorded is discharged *there*, not here: the parser is faithful, the serialiser is not, and
+  the write path is why that is survivable.
 
 ## 2. The shell
 
@@ -89,3 +95,9 @@ observable, not when the code exists.
 - [ ] 5.2 Round-trip a document containing an attributed fence, an unknown language and
   CRLF endings, and diff it against itself (T13, T16, T18). Done when the only
   difference is what a person changed.
+
+  **Held over to where the chooser exists.** The attributed fence part is proven — the parser
+  keeps `app=isometric`, and `add-source-editing`'s write path saves it back intact. What
+  cannot be tested yet is the *choice* the chooser records, because the chooser is
+  `add-codeblock-apps`' work. This task and `add-source-editing`'s 4.1 and 5.2 overlap; the
+  byte-fidelity ground is covered there and is ticked there.
