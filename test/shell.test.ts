@@ -1,0 +1,200 @@
+import { JSDOM } from "jsdom";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Configuration } from "../src/config/config.js";
+import type { Fault } from "../src/config/faults.js";
+import { Shell, type ShellEntry } from "../src/shell/shell.js";
+import { simpleRenderer } from "../src/shell/renderer.js";
+import { DocumentHistory } from "../src/shell/history.js";
+import { documentPathToHash, hashToDocumentPath } from "../src/shell/url.js";
+
+const dom = new JSDOM("<!doctype html><html><body><div id='app'></div></body></html>", {
+  url: "http://localhost/",
+});
+(globalThis as Record<string, unknown>)["document"] = dom.window.document;
+(globalThis as Record<string, unknown>)["location"] = dom.window.location;
+(globalThis as Record<string, unknown>)["history"] = dom.window.history;
+
+const FILES: Record<string, string> = {
+  "index.md": "# Root\n\nSee the notes.\n\n```d2 app=isometric\nA -> B\n```\n",
+  "notes/index.md": "# Notes\n\n## Second\n",
+  "notes/other.md": "# Other\n",
+  "about.md": "# About\n",
+  "plain.txt": "not a document",
+};
+
+const noneMapped: Fault[] = [
+  { code: "no-candidates", message: "No app is mapped to d2.", fix: "Map d2 in markdown-mcp.json.", languages: ["d2"] },
+];
+
+function makeShell(overrides: Partial<Parameters<typeof make>[0]> = {}) {
+  return make({
+    list: async (directory: string): Promise<ShellEntry[]> => {
+      const prefix = directory === "." ? "" : `${directory}/`;
+      // Immediate children only: a file, or a directory synthesised from the paths under it.
+      const children = new Map<string, ShellEntry>();
+      for (const path of Object.keys(FILES)) {
+        if (!path.startsWith(prefix)) continue;
+        const rest = path.slice(prefix.length);
+        const slash = rest.indexOf("/");
+        if (slash === -1) {
+          children.set(rest, {
+            name: rest,
+            relativePath: path,
+            isDirectory: false,
+            isDocument: /\.(md|markdown)$/.test(rest),
+          });
+        } else {
+          const name = rest.slice(0, slash);
+          if (!children.has(name)) {
+            children.set(name, {
+              name,
+              relativePath: `${prefix}${name}`,
+              isDirectory: true,
+              isDocument: false,
+            });
+          }
+        }
+      }
+      return [...children.values()].sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name));
+    },
+    read: async (path: string) => {
+      const text = FILES[path];
+      if (text === undefined) throw new Error(`No document at ${path}`);
+      return text;
+    },
+    render: simpleRenderer,
+    configuration: (): Configuration => ({ servers: { iso: { kind: "url", url: "http://x" } }, mappings: {} }),
+    faultsFor: async () => noneMapped,
+    hasUnsavedEdits: () => false,
+    setUnsavedEdits: () => undefined,
+    ...overrides,
+  });
+}
+
+function make(deps: any) {
+  const root = dom.window.document.getElementById("app")!;
+  root.innerHTML = "";
+  // A stale hash would open a document the test never asked for.
+  dom.window.location.hash = "";
+  return new Shell({ root, ...deps });
+}
+
+const click = (node: Element | null) => node?.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+
+describe("the URL and the history", () => {
+  it("puts a document's path in the URL and reads it back", () => {
+    expect(hashToDocumentPath(documentPathToHash("notes/index.md"))).toBe("notes/index.md");
+    expect(hashToDocumentPath("")).toBeUndefined();
+  });
+
+  it("goes back and forward through the documents followed", () => {
+    const history = new DocumentHistory();
+    history.push("index.md");
+    history.push("notes/index.md");
+    expect(history.current).toBe("notes/index.md");
+    expect(history.back()).toBe("index.md");
+    expect(history.forward()).toBe("notes/index.md");
+  });
+
+  it("replaces what was ahead when a new document is opened", () => {
+    const history = new DocumentHistory();
+    history.push("a.md");
+    history.push("b.md");
+    history.push("c.md");
+    expect(history.back()).toBe("b.md");
+    history.push("d.md");
+    expect(history.canGoForward).toBe(false);
+  });
+});
+
+describe("the shell", () => {
+  let shell: InstanceType<typeof Shell>;
+
+  beforeEach(async () => {
+    // The URL persists between tests in jsdom, and a stale hash would open a document
+    // the test never asked for.
+    dom.window.location.hash = "";
+    shell = makeShell();
+    await shell.start();
+  });
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("shows a file tree beside the document", () => {
+    const tree = dom.window.document.querySelector(".tree");
+    expect(tree?.querySelectorAll(".tree-doc").length).toBeGreaterThan(0);
+    expect(tree?.querySelector(".tree-dir")).toBeTruthy();
+  });
+
+  it("opens a document chosen in the tree and names it in the URL", async () => {
+    const item = dom.window.document.querySelector<HTMLElement>('[data-path="about.md"]');
+    click(item);
+    await settle();
+    expect(shell.currentDocument).toBe("about.md");
+    expect(dom.window.location.hash).toBe("#/about.md");
+    expect(dom.window.document.querySelector(".document-view")?.textContent).toContain("About");
+  });
+
+  it("holds exactly the five things, and no search", () => {
+    expect(shell.commandBarContents()).toHaveLength(5);
+    expect(shell.hasSearch()).toBe(false);
+    expect(dom.window.document.querySelector(".command-bar input")).toBeNull();
+  });
+
+  it("switches modes over the same document", async () => {
+    click(dom.window.document.querySelector('[data-role="config"]'));
+    await settle();
+    const before = shell.currentDocument;
+    click(dom.window.document.querySelector('[data-role="mode"]'));
+    expect(shell.currentMode).toBe("edit");
+    expect(shell.currentDocument).toBe(before);
+    click(dom.window.document.querySelector('[data-role="mode"]'));
+    expect(shell.currentMode).toBe("view");
+  });
+
+  it("shows the save state", () => {
+    const state = dom.window.document.querySelector(".save-state");
+    expect(state?.textContent).toBe("saved");
+  });
+
+  it("shows a codeblock's source and says when nothing is mapped to it", async () => {
+    // The first document alphabetically is not the one with a diagram in it.
+    await shell.open("index.md");
+    const card = dom.window.document.querySelector<HTMLElement>(".card");
+    expect(card?.querySelector(".src")?.textContent).toContain("A -> B");
+    expect(card?.dataset["unmapped"]).toBe("true");
+    expect(card?.querySelector(".unmapped")?.textContent).toContain("markdown-mcp.json");
+  });
+
+  it("says what an empty Space is and how to configure it", async () => {
+    const empty = makeShell({
+      list: async () => [],
+      configuration: (): Configuration => ({
+        servers: { iso: { kind: "url", url: "http://x" } },
+        mappings: { d2: [{ uri: "ui://a", server: "iso" }] },
+      }),
+    });
+    await empty.start();
+    const view = dom.window.document.querySelector(".document-view");
+    expect(view?.textContent).toContain("holds no documents");
+    expect(view?.textContent).toContain("languages with apps: d2");
+    expect(view?.textContent).toContain("servers: iso");
+  });
+
+  it("refuses to move on from a document holding unsaved edits", async () => {
+    const guarded = makeShell({ hasUnsavedEdits: () => true });
+    await guarded.start();
+    const before = guarded.currentDocument;
+    await guarded.open("notes/index.md");
+    expect(guarded.currentDocument).toBe(before);
+    expect(dom.window.document.querySelector(".notice")?.textContent).toContain("unsaved edits");
+  });
+
+  it("leaves the comment affordance in place but not pretending to work", async () => {
+    const comment = dom.window.document.querySelector<HTMLElement>('[data-role="comment"]');
+    expect(comment?.getAttribute("aria-disabled")).toBe("true");
+    click(comment);
+    await settle();
+    expect(dom.window.document.querySelector(".notice")?.textContent).toContain("T19");
+  });
+});

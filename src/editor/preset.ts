@@ -13,9 +13,10 @@ import * as commonmarkPreset from "@milkdown/preset-commonmark";
 import { ourCodeBlockSchema } from "./code-block.js";
 
 export function commonmarkWithOurCodeBlock() {
-  const withoutTheirs = commonmarkPreset.schema.filter(
-    (entry) => entry !== commonmarkPreset.codeBlockSchema,
-  );
+  // The preset's own types say its schema array holds MilkdownPlugins; at runtime it
+  // holds the node schema factories, which is what has to be filtered by identity.
+  const entries = commonmarkPreset.schema as unknown as unknown[];
+  const withoutTheirs = entries.filter((entry) => entry !== commonmarkPreset.codeBlockSchema);
   return [
     withoutTheirs,
     ourCodeBlockSchema,
@@ -24,5 +25,5 @@ export function commonmarkWithOurCodeBlock() {
     commonmarkPreset.commands,
     commonmarkPreset.keymap,
     commonmarkPreset.plugins,
-  ].flat();
+  ].flat() as unknown[];
 }
