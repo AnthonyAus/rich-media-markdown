@@ -384,17 +384,29 @@ export class Shell {
       this.openConceptForm(this.selection?.text ?? "", this.selection?.from ?? "");
     });
 
-    this.elements["document"]?.addEventListener("contextmenu", (event) => {
-      const selection = globalThis.getSelection();
-      const text = selection?.toString() ?? "";
-      if (text.trim().length === 0) return;
-      event.preventDefault();
-      this.selection = { text, from: this.currentDocument ?? "" };
-      const point = event as unknown as { clientX: number; clientY: number };
-      menu.style.top = `${point.clientY}px`;
-      menu.style.left = `${point.clientX}px`;
-      menu.hidden = false;
-    });
+    // Capturing, and on the document rather than on a pane: a right-click is answered or it is
+    // answered by the browser, and a listener that loses the race leaves the browser's menu over
+    // ours. Bubbling from one pane also misses whatever the pane has since put in its place.
+    const page = globalThis.document;
+    page.addEventListener(
+      "contextmenu",
+      (event) => {
+        const target = event.target as Node | null;
+        // A right-click on the menu itself is the menu's business.
+        if (target !== null && menu.contains(target)) return;
+        const selection = globalThis.getSelection();
+        const text = selection?.toString() ?? "";
+        if (text.trim().length === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.selection = { text, from: this.currentDocument ?? "" };
+        const point = event as unknown as { clientX: number; clientY: number };
+        menu.style.top = `${point.clientY}px`;
+        menu.style.left = `${point.clientX}px`;
+        menu.hidden = false;
+      },
+      true,
+    );
     // The window rather than the document: a press anywhere in the frame, including outside the
     // panes, is what should close a menu.
     const above = aboveFrame();
