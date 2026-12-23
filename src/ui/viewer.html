@@ -139,7 +139,10 @@
       max-width: min(92%, 40rem);
       padding: .5rem .8rem;
       border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-      background: Canvas;
+      /* Asked for by its first reader: white, so the words sit on paper rather than on whatever
+         transparency the frame hands out. Ink chosen against it, not inherited through it. */
+      background: #ffffff;
+      color: #1f2328;
       box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
       font-size: .85rem;
     }
