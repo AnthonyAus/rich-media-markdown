@@ -1313,6 +1313,23 @@ export class Shell {
     close.textContent = "✕";
     close.addEventListener("click", () => this.closeCommentThread(entry));
 
+    // The head takes a drag, so a box that covers what you want to read can be tucked aside.
+    // Purely temporary: position belongs to the moment, never to the record.
+    let dragFrom: { x: number; y: number; left: number; top: number } | undefined;
+    head.addEventListener("pointerdown", (event) => {
+      if ((event.target instanceof Element) && event.target.closest(".comment-close")) return;
+      const rect = thread.getBoundingClientRect();
+      dragFrom = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+      head.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+    });
+    head.addEventListener("pointermove", (event) => {
+      if (dragFrom === undefined) return;
+      thread.style.left = `${Math.max(0, dragFrom.left + event.clientX - dragFrom.x)}px`;
+      thread.style.top = `${Math.max(0, dragFrom.top + event.clientY - dragFrom.y)}px`;
+    });
+    head.addEventListener("pointerup", () => { dragFrom = undefined; });
+
     const list = el(thread, "div", "comment-list");
     const status = el(thread, "p", "comment-status");
     status.hidden = true;
