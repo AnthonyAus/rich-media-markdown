@@ -40,6 +40,7 @@ import { SKILLS_EXTENSION, registerSkills, skillsExtensionDeclaration } from "./
 import { APPS_EXTENSION, appsExtensionDeclaration } from "./apps.js";
 import { registerSaving } from "./saving.js";
 import { OfferQueue, registerOffers } from "./offers.js";
+import { LockStore, registerLocks } from "./locks.js";
 
 export const UI_RESOURCE_URI = VIEWER_URI;
 export const UI_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
@@ -65,6 +66,8 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
   registerSaving(server, { space, storage });
   // The queue of offers waiting to be acted on: beside the documents, never among them.
   registerOffers(server, OfferQueue.at(space.root));
+  // The edit records: vim-style swap files beside the documents, marking who is writing.
+  registerLocks(server, new LockStore(space.root));
   registerViewer(server);
   // The guidance travels with the server rather than in someone's home directory.
   registerSkill(server);

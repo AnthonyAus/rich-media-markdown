@@ -108,6 +108,14 @@ them, safe to delete. Nothing about an offer runs itself and nothing is sent int
 \`pending_offers\` lists what waits, oldest first; \`take_offers\` removes and returns it, and
 taking is how an offer stops waiting. An offer waiting is a request for the work it names.
 
+While someone is editing, their edit is marked by a vim-style swap file beside the document
+(\.name.md.swp). \`edit_status\` says whether a document is under edit and whether it has moved
+since the editor opened it. When you act on an offer whose document **is being edited**, do not
+race the editor: make your change, then \`note_edit\` to leave word in the edit record — the
+editor is watching that record and will offer its person a reload. A document nobody is editing
+takes your change directly, as ever; \`note_edit\` refuses there, because a note no one is
+reading serves no one.
+
 ## Starting it
 
 \`\`\`sh

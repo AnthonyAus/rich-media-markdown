@@ -41,9 +41,15 @@ describe("the server's tool surface", () => {
     // came later still so the interface could write, and the offer queue came after that: offers
     // wait beside the documents rather than writing among them. The count is the point: a tool
     // appears here because someone chose it to.
+    // The edit records came after the queue: a document being edited is marked by its own
+    // swap file, and the record answers questions without mounting anything.
     // This client mounts nothing, so the two mount tools are not registered here; the CLI's does.
     expect(names(tools).sort()).toEqual(
-      ["list_documents", "read_document", "resolve_reference", "save_document", "offer_concept", "pending_offers", "take_offers"].sort(),
+      [
+        "list_documents", "read_document", "resolve_reference", "save_document",
+        "offer_concept", "pending_offers", "take_offers",
+        "begin_edit", "end_edit", "note_edit", "edit_status",
+      ].sort(),
     );
   });
 
@@ -119,19 +125,63 @@ describe("the server's tool surface", () => {
 });
 
 describe("the rules we enforce on others, applied to ourselves", () => {
-  it("declares a ui:// resource on every tool", async () => {
+  // The edit-record tools are the exception, and the exception is the point: a card for
+  // end_edit would be a lie, and mounting a viewer for every poll would be noise. Tools that
+  // answer a person declare an interface; tools that answer the machine do not.
+  const CARDLESS = new Set(["begin_edit", "end_edit", "note_edit", "edit_status"]);
+
+  it("declares a ui:// resource on every tool that answers a person", async () => {
     const { tools } = await client.listTools();
     expect(tools.length).toBeGreaterThan(0);
     for (const tool of tools) {
       const ui = tool._meta as { ui?: { resourceUri?: string } } | undefined;
+      if (CARDLESS.has(tool.name)) {
+        expect(ui?.ui?.resourceUri, `${tool.name} should mount nothing`).toBeUndefined();
+        continue;
+      }
       expect(ui?.ui?.resourceUri, `${tool.name} offers no interface`).toMatch(/^ui:\/\//);
     }
+  });
+
+  it("carries a note from an agent to an editor who is still typing", async () => {
+    const began = await client.callTool({
+      name: "begin_edit",
+      arguments: { path: "index.md", holder: "the view" },
+    });
+    expect((began.structuredContent as { taken: boolean }).taken).toBe(true);
+
+    const rival = await client.callTool({
+      name: "begin_edit",
+      arguments: { path: "index.md", holder: "another view" },
+    });
+    expect(rival.isError).toBe(true);
+
+    const noted = await client.callTool({
+      name: "note_edit",
+      arguments: { path: "index.md", text: "a link was added above your caret" },
+    });
+    expect((noted.structuredContent as { lock: { notes: unknown[] } }).lock.notes).toHaveLength(1);
+
+    const status = await client.callTool({ name: "edit_status", arguments: { path: "index.md" } });
+    const answered = status.structuredContent as { held: boolean; docMoved: boolean };
+    expect(answered.held).toBe(true);
+    expect(answered.docMoved).toBe(false);
+
+    const ended = await client.callTool({
+      name: "end_edit",
+      arguments: { path: "index.md", holder: "the view" },
+    });
+    expect(ended.isError).toBeFalsy();
+    const after = await client.callTool({ name: "edit_status", arguments: { path: "index.md" } });
+    expect((after.structuredContent as { held: boolean }).held).toBe(false);
   });
 
   it("names one interface for the whole Space, not one per tool", async () => {
     const { tools } = await client.listTools();
     const uris = new Set(
-      tools.map((tool) => (tool._meta as { ui?: { resourceUri?: string } } | undefined)?.ui?.resourceUri),
+      tools
+        .map((tool) => (tool._meta as { ui?: { resourceUri?: string } } | undefined)?.ui?.resourceUri)
+        .filter((uri): uri is string => uri !== undefined),
     );
     expect(uris.size).toBe(1);
   });
