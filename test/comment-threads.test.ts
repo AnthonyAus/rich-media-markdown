@@ -22,7 +22,7 @@ function make(overrides: Partial<ShellDeps> = {}) {
   }
   // And the selection itself — the whole placement reads through this one.
   (globalThis as unknown as { getSelection?: () => Selection }).getSelection =
-    () => dom.window.getSelection();
+    () => dom.window.getSelection() as Selection;
   const root = dom.window.document.getElementById("app")!;
   const shell = new Shell({
     root,
@@ -68,6 +68,24 @@ describe("arming the door", () => {
     control(armed.root, "comment").click();
     expect(control(armed.root, "comment").getAttribute("aria-label")).toBe("Add a comment");
     expect(armed.root.querySelector('[data-comment-mode="on"]')).toBeNull();
+  });
+
+  it("rides the pointer with a mark while armed, and leaves no trace when put down", async () => {
+    const made = make();
+    await made.shell.start();
+    control(made.root, "comment").click();
+    const badge = made.dom.window.document.querySelector<HTMLElement>(".comment-cursor-badge");
+    expect(badge, "an armed mode should announce itself beside the pointer").not.toBeNull();
+    made.root.ownerDocument.defaultView!.dispatchEvent(
+      new made.dom.window.MouseEvent("mousemove", { clientX: 120, clientY: 60, bubbles: true }));
+    expect(badge?.style.left).toBe("134px");
+    expect(badge?.style.top).toBe("78px");
+    control(made.root, "comment").click();
+    expect(made.dom.window.document.querySelector(".comment-cursor-badge")).toBeNull();
+    // A stray move after the door is closed must not resurrect anything.
+    made.root.ownerDocument.defaultView!.dispatchEvent(
+      new made.dom.window.MouseEvent("mousemove", { clientX: 1, clientY: 2, bubbles: true }));
+    expect(made.dom.window.document.querySelector(".comment-cursor-badge")).toBeNull();
   });
 
   it("stays shut while disarmed: a release places nothing", async () => {

@@ -212,6 +212,8 @@ export class Shell {
   // Comment mode and its live threads: questions on their way out, answers waited for by id, and
   // one shared timer asking every open thread at once.
   private commenting = false;
+  private cursorBadge: HTMLElement | undefined = undefined;
+  private stopBadgeFollow: (() => void) | undefined = undefined;
   private readonly threads: { id: string; el: HTMLElement; seen: Set<string> }[] = [];
   private threadTimer?: ReturnType<typeof setInterval> | undefined;
   /**
@@ -1550,7 +1552,38 @@ export class Shell {
       name(control, this.commenting ? "Stop adding comments" : "Add a comment");
       control.setAttribute("aria-pressed", this.commenting ? "true" : "false");
     }
-    this.elements["document"]?.setAttribute("data-comment-mode", this.commenting ? "on" : "off");
+    // The flag goes up twice over: on the view for anything scoped to it, and on the root so page-
+    // wide rules can reach it too. A mode nobody can feel is a mode nobody trusts.
+    const state = this.commenting ? "on" : "off";
+    this.elements["document"]?.setAttribute("data-comment-mode", state);
+    globalThis.document?.documentElement.setAttribute("data-comment-mode", state);
+    if (this.commenting) {
+      this.showCursorBadge();
+    } else {
+      this.cursorBadge?.remove();
+      this.cursorBadge = undefined;
+      this.stopBadgeFollow?.();
+      this.stopBadgeFollow = undefined;
+    }
+  }
+
+  /**
+   * A small mark that rides the pointer while comment mode stands: when a platform declines to
+   * change the cursor's shape, the mode still announces itself with something you can see.
+   */
+  private showCursorBadge(): void {
+    if (globalThis.document === undefined || this.cursorBadge !== undefined) return;
+    const badge = el(globalThis.document.body, "div", "comment-cursor-badge");
+    badge.textContent = "\u2022\u2022\u2022";
+    badge.setAttribute("aria-hidden", "true");
+    this.cursorBadge = badge;
+    const follow = (event: MouseEvent): void => {
+      if (!this.commenting || this.cursorBadge === undefined) return;
+      this.cursorBadge.style.left = `${event.clientX + 14}px`;
+      this.cursorBadge.style.top = `${event.clientY + 18}px`;
+    };
+    globalThis.document.addEventListener("mousemove", follow);
+    this.stopBadgeFollow = () => globalThis.document.removeEventListener("mousemove", follow);
   }
 
   private drawPins(): void {

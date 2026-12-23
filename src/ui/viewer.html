@@ -166,6 +166,22 @@
       cursor: pointer !important;
     }
 
+    /* Where the platform will not reshape the cursor, the mode rides the pointer as a mark: a
+       small blue pill of dots trailing just below-right of where you point. */
+    .comment-cursor-badge {
+      position: fixed;
+      z-index: 99;
+      pointer-events: none;
+      padding: .05rem .35rem;
+      border-radius: .6rem .6rem .6rem 0;
+      background: #2f5e9e;
+      color: #ffffff;
+      font-size: .6rem;
+      line-height: 1.2;
+      letter-spacing: .1em;
+      box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+    }
+
     /* A pressed control wears its state visibly — an armed door you cannot see is an unresponsive
        door as far as anyone stands outside it. */
     .command-bar button[aria-pressed="true"] {
