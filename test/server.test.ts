@@ -49,6 +49,7 @@ describe("the server's tool surface", () => {
         "list_documents", "read_document", "resolve_reference", "save_document",
         "offer_concept", "pending_offers", "take_offers",
         "begin_edit", "end_edit", "note_edit", "edit_status",
+        "send_comment", "pending_comments", "reply_comment", "comment_replies", "drop_comment",
       ].sort(),
     );
   });
@@ -128,7 +129,12 @@ describe("the rules we enforce on others, applied to ourselves", () => {
   // The edit-record tools are the exception, and the exception is the point: a card for
   // end_edit would be a lie, and mounting a viewer for every poll would be noise. Tools that
   // answer a person declare an interface; tools that answer the machine do not.
-  const CARDLESS = new Set(["begin_edit", "end_edit", "note_edit", "edit_status"]);
+  // The comment board joins the edit records as cardless: its interface is the comment box in
+  // the View itself, and mounting another viewer for each reply poll would be noise squared.
+  const CARDLESS = new Set([
+    "begin_edit", "end_edit", "note_edit", "edit_status",
+    "send_comment", "pending_comments", "reply_comment", "comment_replies", "drop_comment",
+  ]);
 
   it("declares a ui:// resource on every tool that answers a person", async () => {
     const { tools } = await client.listTools();
@@ -174,6 +180,35 @@ describe("the rules we enforce on others, applied to ourselves", () => {
     expect(ended.isError).toBeFalsy();
     const after = await client.callTool({ name: "edit_status", arguments: { path: "index.md" } });
     expect((after.structuredContent as { held: boolean }).held).toBe(false);
+  });
+
+  it("carries a question from the card and an answer back to it", async () => {
+    const sent = await client.callTool({
+      name: "send_comment",
+      arguments: { document: "index.md", anchor: "the city", body: "which decade is this?" },
+    });
+    const ask = (sent.structuredContent as { ask: { id: string } }).ask;
+    expect(ask.id.length).toBeGreaterThan(0);
+
+    const waiting = await client.callTool({ name: "pending_comments", arguments: {} });
+    expect(((waiting.structuredContent as { asks: unknown[] }).asks)).toHaveLength(1);
+
+    const answered = await client.callTool({
+      name: "reply_comment",
+      arguments: { id: ask.id, text: "the decade after the merge." },
+    });
+    expect(answered.isError).toBeFalsy();
+
+    const read = await client.callTool({ name: "comment_replies", arguments: { ids: [ask.id] } });
+    expect(((read.structuredContent as { replies: { text: string }[] }).replies)[0]?.text).toBe(
+      "the decade after the merge.",
+    );
+
+    const dropped = await client.callTool({ name: "drop_comment", arguments: { id: ask.id } });
+    expect((dropped.structuredContent as { removed: number }).removed).toBe(2);
+    const after = await client.callTool({ name: "pending_comments", arguments: {} });
+    const noneText = ((after.content as { text?: string }[] | undefined)?.[0]?.text) ?? "";
+    expect(noneText).toContain("none waiting");
   });
 
   it("names one interface for the whole Space, not one per tool", async () => {

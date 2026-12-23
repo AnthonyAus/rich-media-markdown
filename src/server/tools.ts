@@ -41,6 +41,7 @@ import { APPS_EXTENSION, appsExtensionDeclaration } from "./apps.js";
 import { registerSaving } from "./saving.js";
 import { OfferQueue, registerOffers } from "./offers.js";
 import { LockStore, registerLocks } from "./locks.js";
+import { CommentBoard, registerComments } from "./comments.js";
 
 export const UI_RESOURCE_URI = VIEWER_URI;
 export const UI_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
@@ -68,6 +69,8 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
   registerOffers(server, OfferQueue.at(space.root));
   // The edit records: vim-style swap files beside the documents, marking who is writing.
   registerLocks(server, new LockStore(space.root));
+  // The comment board: questions asked from words, answered by id, dropped when the thread closes.
+  registerComments(server, CommentBoard.at(space.root));
   registerViewer(server);
   // The guidance travels with the server rather than in someone's home directory.
   registerSkill(server);
