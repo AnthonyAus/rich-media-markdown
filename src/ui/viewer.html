@@ -125,6 +125,35 @@
     /* The menu a right-click opens, and the form a concept is asked for in. Both are over the
        document rather than in it, because they are asked of the person and not written into the
        file. */
+    /* The offer that appears when a document being edited moved underneath: asked over the
+       document rather than in it, because trading typed words for the disk's is the person's act. */
+    .change-banner {
+      position: fixed;
+      inset-inline: 50%;
+      translate: -50% 0;
+      top: 3rem;
+      z-index: 9;
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      max-width: min(92%, 40rem);
+      padding: .5rem .8rem;
+      border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+      background: Canvas;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+      font-size: .85rem;
+    }
+
+    .change-banner button {
+      font: inherit;
+      border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+      background: none;
+      color: inherit;
+      padding: .15rem .6rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
     .concept-menu {
       position: fixed;
       z-index: 8;

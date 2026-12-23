@@ -52,6 +52,13 @@ function aboveFrame(): {
   return view.window ?? (whole as { addEventListener: (n: string, f: (e: Event) => void) => void; removeEventListener: (n: string, f: (e: Event) => void) => void });
 }
 
+/** What one answer of the edit record says: notes counted, and the document's version right now. */
+export interface EditRecordStatus {
+  readonly notesTotal: number;
+  readonly size?: number | undefined;
+  readonly mtimeMs?: number | undefined;
+}
+
 export interface ShellDeps {
   readonly root: HTMLElement;
   /** Every entry in a directory of the Space, relative paths included. */
@@ -62,6 +69,17 @@ export interface ShellDeps {
   faultsFor(language: string): Promise<Fault[]>;
   hasUnsavedEdits(): boolean;
   setUnsavedEdits(dirty: boolean): void;
+  /**
+   * The edit record beside a document. Absent means this host cannot mark edits, and the shell
+   * simply does not ask. `acquireEdit` answers with the reason the edit was refused — or nothing,
+   * when it was taken; the holder is named by whoever wires these, not by the shell.
+   */
+  acquireEdit?(relativePath: string): Promise<string | undefined>;
+  releaseEdit?(relativePath: string): Promise<void>;
+  /** What the record and the document say now, so a poller can compare against what it last saw. */
+  editStatus?(relativePath: string): Promise<EditRecordStatus | undefined>;
+  /** How often to ask while editing. A detail of wiring, defaulted where the poller is built. */
+  editPollIntervalMs?: number;
   onOpen?(relativePath: string): void;
   /**
    * The display modes this host can show, and the one it is showing now. Absent means the host has
@@ -140,6 +158,16 @@ export class Shell {
   private editor?: MilkdownEditor | undefined;
   /** The version this document was read as, which a save is checked against. */
   private readAs?: { size: number; mtimeMs: number } | undefined;
+  // The edit-mark machinery: whether the document carries our swap file, the timer asking whether
+  // anything changed, and the versions and note counts already answered for.
+  private holdingLock = false;
+  private lockTimer?: ReturnType<typeof setInterval> | undefined;
+  private acknowledgedFingerprint = "";
+  private acknowledgedNotes = 0;
+  private lastFingerprint = "";
+  private lastNotes = 0;
+  private changeBanner?: HTMLElement | undefined;
+  private reloadingOver = false;
   /**
    * The document the View was opened on, which "return to home" goes back to.
    *
@@ -223,6 +251,15 @@ export class Shell {
       "Return to the document this was opened at",
       () => this.goHome(),
       "house",
+    );
+    // What is on screen was read at one moment, and documents keep being written by everyone
+    // but this view. The door back to the disk sits with the doors.
+    this.elements["reload"] = button(
+      bar,
+      "reload",
+      "Reload the document from disk",
+      () => void this.reloadNow(),
+      "refresh-cw",
     );
     this.elements["mode"] = button(bar, "mode", "Edit", () =>
       this.setMode(this.mode === "view" ? "edit" : "view"),
@@ -905,6 +942,7 @@ export class Shell {
     if (format) format.hidden = mode !== "edit";
     if (mode === "edit") void this.showEditor();
     else {
+      this.releaseMarkIfHeld();
       this.teardownEditor();
       this.showRendered();
     }
@@ -924,6 +962,23 @@ export class Shell {
   private async showEditor(): Promise<void> {
     const view = this.elements["document"];
     if (!view) return;
+    const marked = this.currentDocument;
+    if (marked !== undefined && this.deps.acquireEdit !== undefined && !this.holdingLock) {
+      // The edit is marked before a word can be typed into it: whoever arrives second finds the
+      // mark and is told, not a stranger overwriting work in progress.
+      let refusal: string | undefined;
+      try {
+        refusal = await this.deps.acquireEdit(marked);
+      } catch (fault) {
+        refusal = String(fault instanceof Error ? fault.message : fault);
+      }
+      if (refusal !== undefined) {
+        this.showNotice(refusal);
+        this.setMode("view");
+        return;
+      }
+      this.holdingLock = true;
+    }
     this.teardownEditor();
     view.innerHTML = "";
     let editor: MilkdownEditor;
@@ -959,10 +1014,13 @@ export class Shell {
     // Anything typed marks the document as changed. The events are the editor's own, and
     // they reach here because the editor lives inside the document.
     view.addEventListener("input", () => {
+      // Words arriving from the disk are not typing, and must not mark the document dirty.
+      if (this.reloadingOver) return;
       this.dirty = true;
       this.deps.setUnsavedEdits(true);
       this.updateSaveState();
     });
+    this.watchExternalChanges();
   }
 
   /**
@@ -996,6 +1054,155 @@ export class Shell {
     this.deps.setUnsavedEdits(false);
     this.setMode("view");
     this.updateSaveState();
+  }
+
+  /** Leave the marked-ness behind when leaving Edit, whatever ended the edit. */
+  private releaseMarkIfHeld(): void {
+    if (!this.holdingLock) return;
+    this.holdingLock = false;
+    this.stopPolling();
+    const path = this.currentDocument;
+    if (path !== undefined) void this.deps.releaseEdit?.(path).catch(() => undefined);
+  }
+
+  /** While typing, ask whether the world moved: the document, or the record left in it. */
+  private watchExternalChanges(): void {
+    this.stopPolling();
+    const path = this.currentDocument;
+    if (path === undefined || this.deps.editStatus === undefined) return;
+    void this.pollRecord(true);
+    const every = this.deps.editPollIntervalMs ?? 5000;
+    this.lockTimer = setInterval(() => void this.pollRecord(false), every);
+  }
+
+  private stopPolling(): void {
+    if (this.lockTimer !== undefined) clearInterval(this.lockTimer);
+    this.lockTimer = undefined;
+    this.removeChangeBanner();
+    this.acknowledgedFingerprint = this.lastFingerprint;
+    this.acknowledgedNotes = this.lastNotes;
+  }
+
+  private async pollRecord(initial: boolean): Promise<void> {
+    const path = this.currentDocument;
+    if (path === undefined || this.mode !== "edit") return;
+    let status: EditRecordStatus | undefined;
+    try {
+      status = await this.deps.editStatus?.(path);
+    } catch {
+      return; // A question unanswered this time is asked again next tick; nothing is lost.
+    }
+    if (status === undefined) return;
+    const fingerprint =
+      status.size !== undefined && status.mtimeMs !== undefined
+        ? `${status.size}:${status.mtimeMs}`
+        : "";
+    this.lastFingerprint = fingerprint;
+    this.lastNotes = status.notesTotal;
+    if (initial) {
+      this.acknowledgedFingerprint = fingerprint;
+      this.acknowledgedNotes = status.notesTotal;
+      return;
+    }
+    const moved = fingerprint !== "" && fingerprint !== this.acknowledgedFingerprint;
+    const noted = status.notesTotal > this.acknowledgedNotes;
+    if ((moved || noted) && this.changeBanner === undefined) {
+      const reasons: string[] = [];
+      if (moved) reasons.push("the document has changed since it was opened");
+      if (noted) {
+        const count = status.notesTotal - this.acknowledgedNotes;
+        reasons.push(`${count} note${count === 1 ? "" : "s"} arrived in the edit record`);
+      }
+      const lead = reasons.join(", and ");
+      this.offerChangeBanner(
+        `${lead.charAt(0).toUpperCase()}${lead.slice(1)}. Reloading brings the latest words into ` +
+          `the editor; the edits not yet saved would be replaced.`,
+      );
+    }
+  }
+
+  private removeChangeBanner(): void {
+    this.changeBanner?.remove();
+    this.changeBanner = undefined;
+  }
+
+  /**
+   * The offer itself: trading unsaved words for the disk's is the person's act, so it is asked,
+   * never done on schedule. Dismissing answers for what was seen, and silence stays until the
+   * world moves again.
+   */
+  private offerChangeBanner(message: string): void {
+    const parent = this.elements["command-bar"]?.parentElement ?? undefined;
+    if (parent === undefined || this.changeBanner !== undefined) return;
+    const banner = el(parent, "div", "change-banner");
+    this.changeBanner = banner;
+    const words = el(banner, "span", "change-banner-message");
+    words.textContent = message;
+    const reload = el(banner, "button", "change-banner-reload");
+    reload.textContent = "Reload";
+    reload.setAttribute("aria-label", "Reload the latest words into the editor");
+    reload.addEventListener("click", () => void this.performReload());
+    const keep = el(banner, "button", "change-banner-dismiss");
+    keep.textContent = "Keep my words";
+    keep.setAttribute("aria-label", "Keep the words typed here and stay");
+    keep.addEventListener("click", () => {
+      this.acknowledgedFingerprint = this.lastFingerprint;
+      this.acknowledgedNotes = this.lastNotes;
+      this.removeChangeBanner();
+    });
+  }
+
+  /** The reload door: what the disk says, right now, becomes what is on screen. */
+  private async reloadNow(): Promise<void> {
+    const path = this.currentDocument;
+    if (path === undefined) return;
+    if (this.mode === "edit" && this.dirty) {
+      // Asked, not done: the banner is where the choice lives, whether the reload came from the
+      // bar or from the poller noticing the world move.
+      this.offerChangeBanner("Reloading replaces the edits you have not saved.");
+      return;
+    }
+    await this.performReload();
+  }
+
+  private async performReload(): Promise<void> {
+    const path = this.currentDocument;
+    if (path === undefined) return;
+    let text: string;
+    try {
+      // Reading remembers the version, so a save after a reload is checked against what is shown.
+      text = await this.deps.read(path);
+    } catch (error) {
+      this.showNotice(String(error));
+      return;
+    }
+    const version = this.deps.versionOf?.(path);
+    if (version !== undefined) this.readAs = version;
+    this.text = text;
+    if (this.mode === "edit" && this.editor !== undefined) {
+      this.reloadingOver = true;
+      try {
+        this.editor.load(text);
+      } finally {
+        this.reloadingOver = false;
+      }
+      this.dirty = false;
+      this.deps.setUnsavedEdits(false);
+      this.updateSaveState();
+    } else {
+      this.rendered = this.deps.render(text);
+      const view = this.elements["document"];
+      if (view) view.innerHTML = this.rendered.html;
+      this.dirty = false;
+      this.deps.setUnsavedEdits(false);
+      this.updateSaveState();
+      void this.decorateCodeBlocks();
+      this.drawPins();
+    }
+    this.removeChangeBanner();
+    this.lastFingerprint = "";
+    this.lastNotes = 0;
+    void this.pollRecord(true); // Re-baseline against the record from here on.
   }
 
   /** Take the editor down, and with it the document it was holding. */

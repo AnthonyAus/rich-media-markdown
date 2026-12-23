@@ -143,6 +143,10 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
   let current = hostContext.displayMode ?? "inline";
 
   let unsaved = false;
+  // Named for this mount: the record needs to know which view took the edit, so it can give it
+  // back to the same one. A fresh card is a fresh editor as far as the record is concerned.
+  const holder =
+    globalThis.crypto?.randomUUID?.().slice(0, 8) ?? `editor-${Math.random().toString(36).slice(2)}`;
   const storage = new HostStorage(bridge);
   const render = await createDocumentRenderer();
   const shell = new Shell({
@@ -196,6 +200,41 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     },
     save: (relativePath: string, text: string, expected: { size: number; mtimeMs: number }) =>
       storage.save(relativePath, text, expected),
+    // The edit record: marked on entering Edit, released on leaving, answered while typing. All
+    // three go through tools like everything else — the card touches no filesystem of its own.
+    acquireEdit: async (relativePath: string) => {
+      const result = (await bridge.request("tools/call", {
+        name: "begin_edit",
+        arguments: { path: relativePath, holder },
+      })) as ToolResult;
+      if (!result.isError) return undefined;
+      return result.content?.map((part) => part.text ?? "").join(" ") || "The edit could not be taken.";
+    },
+    releaseEdit: async (relativePath: string) => {
+      await bridge.request("tools/call", {
+        name: "end_edit",
+        arguments: { path: relativePath, holder },
+      });
+    },
+    editStatus: async (relativePath: string) => {
+      const result = (await bridge.request("tools/call", {
+        name: "edit_status",
+        arguments: { path: relativePath },
+      })) as ToolResult & {
+        structuredContent?: {
+          lock?: { notes?: unknown[] } | undefined;
+          size?: number | undefined;
+          mtimeMs?: number | undefined;
+        };
+      };
+      const answered = result.structuredContent;
+      if (answered === undefined) return undefined;
+      return {
+        notesTotal: answered.lock?.notes?.length ?? 0,
+        size: answered.size,
+        mtimeMs: answered.mtimeMs,
+      };
+    },
     displayModes: () => ({ available, current }),
     setDisplayMode: async (mode: string) => {
       const result = (await bridge.request("ui/request-display-mode", { mode })) as { mode?: string };

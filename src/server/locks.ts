@@ -208,14 +208,21 @@ export class LockStore {
     lock?: EditorLock | undefined;
     docMoved: boolean;
     documentExists: boolean;
+    /** The document's version right now, for a poller comparing against what it last saw. */
+    size?: number | undefined;
+    mtimeMs?: number | undefined;
   }> {
     const lock = await this.read(relativePath);
     let documentExists = true;
     // A movement is measured against the version an editor opened from; with no edit open there
     // is no baseline, and saying "moved" would be answering a question nobody asked.
     let docMoved = false;
+    let size: number | undefined;
+    let mtimeMs: number | undefined;
     try {
       const s = await stat(this.target(relativePath));
+      size = s.size;
+      mtimeMs = s.mtimeMs;
       if (lock !== undefined) {
         docMoved = s.size !== lock.baseSize || Math.abs(s.mtimeMs - lock.baseMtimeMs) > 1;
       }
@@ -223,7 +230,7 @@ export class LockStore {
       documentExists = false;
       docMoved = lock !== undefined; // vanishing under an open edit is news; otherwise nothing moved
     }
-    return { held: lock !== undefined, lock, docMoved, documentExists };
+    return { held: lock !== undefined, lock, docMoved, documentExists, size, mtimeMs };
   }
 }
 

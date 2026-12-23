@@ -146,9 +146,11 @@ describe("the shape of the bar", () => {
     // The bar's own controls, not everything nested in it: the formatting palette is the bar's
     // second line, and its letters are not marks with a name on them.
     const controls = Array.from(root.querySelectorAll<HTMLButtonElement>(".command-bar > button"));
-    // Nine, and eight in the list: Abort is drawn and hidden outside edit mode, because a control
-    // that appears when it is needed is a control nobody has learned to find.
-    expect(controls.length).toBe(9);
+    // Ten, and nine in the list: Abort is drawn and hidden outside edit mode, because a control
+    // that appears when it is needed is a control nobody has learned to find. The reload door
+    // came later by decision — what is on screen was read at one moment, and documents keep
+    // being written by everyone but this view.
+    expect(controls.length).toBe(10);
     expect(control(root, "abort").hidden).toBe(true);
     for (const control of controls) {
       const role = control.dataset["role"];
