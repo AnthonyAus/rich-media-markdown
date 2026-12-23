@@ -116,6 +116,14 @@ editor is watching that record and will offer its person a reload. A document no
 takes your change directly, as ever; \`note_edit\` refuses there, because a note no one is
 reading serves no one.
 
+A **comment** is a question asked from highlighted words: \`pending_comments\` lists the ones
+waiting for a first answer, oldest first, each carrying its document, anchor and the words of the
+question. Answer one with \`reply_comment\`, giving its id and the answer; the card that asked
+reads answers back by id and shows them under the question, so an answer lands where it was asked.
+Answers may keep coming while a thread stands — a person may ask again under their own answer. A
+thread that has been closed takes its records off the board, and answering a dropped id says so
+rather than landing unheard: check \`pending_comments\` before believing an old id still lives.
+
 ## Starting it
 
 \`\`\`sh
