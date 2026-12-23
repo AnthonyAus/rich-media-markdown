@@ -38,6 +38,20 @@ class FakeHost {
 }
 
 describe("the host bridge", () => {
+  it("keeps the call's arguments even when nobody is listening yet", async () => {
+    const host = new FakeHost();
+    const bridge = new Bridge(host as never);
+    // The notification arrives before anyone has had a chance to subscribe — the whole point of
+    // keeping it in the bridge rather than in a listener somebody registers later.
+    host.send("ui/notifications/tool-input", { arguments: { path: "system/TTRPG/Technoir/index.md" } });
+    expect(bridge.mountArguments()?.["path"]).toBe("system/TTRPG/Technoir/index.md");
+    // And listeners still hear it, for anyone who wants the moment itself.
+    let heard = "";
+    bridge.onMessage((method) => { heard = method; });
+    host.send("ui/notifications/tool-input", { arguments: { path: "other.md" } });
+    expect(heard).toBe("ui/notifications/tool-input");
+    expect(bridge.mountArguments()?.["path"]).toBe("other.md");
+  });
   it("sends what the specification says: ui/initialize, then the initialized notification", async () => {
     const host = new FakeHost();
     const bridge = new Bridge(host as never);

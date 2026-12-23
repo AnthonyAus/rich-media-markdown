@@ -68,6 +68,19 @@ export class Bridge {
     this.target.postMessage({ jsonrpc: "2.0", method, params } satisfies JsonRpcMessage, "*");
   }
 
+  /**
+   * The call's own arguments, the moment the host says them. A host answers `initialized` with
+   * `ui/notifications/tool-input`, and a View that only starts listening later can miss it whole:
+   * the notification is sent once, whether or not anyone is ready. So the bridge keeps what it
+   * hears from the second the page loads, whoever asks after.
+   */
+  private toolInput: { path?: unknown; [key: string]: unknown } | undefined = undefined;
+
+  /** The mounting call's arguments, once spoken, whatever happened before anyone was listening. */
+  mountArguments(): Readonly<Record<string, unknown>> | undefined {
+    return this.toolInput;
+  }
+
   onMessage(listener: (method: string, params: unknown) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -118,6 +131,13 @@ export class Bridge {
       return;
     }
     if (message.method !== undefined) {
+      if (message.method === "ui/notifications/tool-input") {
+        const said = message.params as { arguments?: unknown } | undefined;
+        const asked = said?.arguments;
+        if (asked !== null && typeof asked === "object") {
+          this.toolInput = asked as { path?: unknown; [key: string]: unknown };
+        }
+      }
       for (const listener of this.listeners) listener(message.method, message.params);
     }
   }
