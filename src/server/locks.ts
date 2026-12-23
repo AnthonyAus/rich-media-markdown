@@ -92,8 +92,17 @@ export class LockStore {
     }
   }
 
+  // TEMPORARY INSTRUMENTATION (diagnostic session): every begin/end/note leaves its mark here.
+  private async trace(line: string): Promise<void> {
+    try {
+      const { appendFile } = await import("node:fs/promises");
+      await appendFile(join(this.spaceRoot, ".markdown-mcp", "calls.log"), `${new Date().toISOString()} ${line}\n`);
+    } catch { /* tracing must never break the operation it traces */ }
+  }
+
   /** Take the edit. Refused — plainly, with the holder named — when someone already holds it. */
   async begin(relativePath: string, holder: string): Promise<BeginResult> {
+    await this.trace(`begin ${relativePath} by ${holder}`);
     return this.exclusive(async () => {
       const target = this.target(relativePath);
       let version: { size: number; mtimeMs: number };
@@ -152,6 +161,7 @@ export class LockStore {
     holder: string,
     force = false,
   ): Promise<{ removed: boolean; message: string }> {
+    await this.trace(`end ${relativePath} by ${holder}${force ? " (force)" : ""}`);
     return this.exclusive(async () => {
       const file = this.fileFor(this.target(relativePath));
       let existing: EditorLock | undefined;
@@ -184,6 +194,7 @@ export class LockStore {
    * the change belongs in the document itself, so saying so is the honest refusal.
    */
   async note(relativePath: string, text: string): Promise<EditorLock> {
+    await this.trace(`note ${relativePath}: ${text.slice(0, 60)}`);
     return this.exclusive(async () => {
       const existing = await this.read(relativePath);
       if (existing === undefined) {

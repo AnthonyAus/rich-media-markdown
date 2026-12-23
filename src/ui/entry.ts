@@ -143,6 +143,16 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
   let current = hostContext.displayMode ?? "inline";
 
   let unsaved = false;
+  // The host tells us what the mounting call asked for, once: `ui/notifications/tool-input`,
+  // carrying the call's own arguments. A View that ignores it opens the Space's first document
+  // and quietly ignores the person's request — the card shows somewhere else entirely.
+  let mountPath: string | undefined;
+  bridge.onMessage((method, params) => {
+    if (method !== "ui/notifications/tool-input") return;
+    const said = (params ?? {}) as { arguments?: { path?: unknown } };
+    const asked = said.arguments?.path;
+    if (typeof asked === "string" && asked.length > 0) mountPath = asked;
+  });
   // Named for this mount: the record needs to know which view took the edit, so it can give it
   // back to the same one. A fresh card is a fresh editor as far as the record is concerned.
   const holder =
@@ -180,6 +190,10 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     setUnsavedEdits: (dirty: boolean) => {
       unsaved = dirty;
     },
+    // Read late, when the shell starts: the notification arrives shortly after initialization,
+    // and by the time the shell opens its first document it has landed. Nothing races it — a
+    // host that sends none simply never sets it, and the Space's own order answers.
+    initialDocument: () => mountPath,
     versionOf: (relativePath: string) => storage.versionOf(relativePath),
     // One rule for a markdown reference: the same one `resolve_reference` uses, so a link and a
     // tool cannot disagree about where a relative reference goes.

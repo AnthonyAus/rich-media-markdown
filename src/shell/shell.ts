@@ -80,6 +80,11 @@ export interface ShellDeps {
   editStatus?(relativePath: string): Promise<EditRecordStatus | undefined>;
   /** How often to ask while editing. A detail of wiring, defaulted where the poller is built. */
   editPollIntervalMs?: number;
+  /**
+   * The document the mount asked for, when the host delivered the call's own arguments. Absent
+   * means the View was opened without one, and the Space's own order decides.
+   */
+  initialDocument?(): string | undefined;
   onOpen?(relativePath: string): void;
   /**
    * The display modes this host can show, and the one it is showing now. Absent means the host has
@@ -753,8 +758,10 @@ export class Shell {
     // inside it can be replaced as often as the document is drawn.
     this.wireDocument();
     await this.renderTree(".");
+    // What the person asked for comes first: the hash when they navigated here before, the
+    // mount's argument when the host carried one, and only then the Space's own order.
     const fromUrl = hashToDocumentPath(globalThis.location?.hash ?? "");
-    const first = fromUrl ?? (await this.firstDocument());
+    const first = fromUrl ?? this.deps.initialDocument?.() ?? (await this.firstDocument());
     if (first !== undefined) await this.open(first, { replace: true });
     else this.showEmptySpace();
   }
