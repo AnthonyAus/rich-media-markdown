@@ -150,6 +150,18 @@ describe("the menu and the form", () => {
     expect(entry.disabled).toBe(true);
   });
 
+  it("leaves the right-click to the textarea being written into", async () => {
+    const { host } = await shellOver("# T\n\nword\n");
+    // Words in an edit buffer are not the document's words: offering a concept from them anchors
+    // a pin to text the saved file never held. The system's own menu is right over a textarea.
+    const box = host.ownerDocument.createElement("textarea");
+    host.querySelector(".document-view")!.appendChild(box);
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    box.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(host.querySelector<HTMLElement>(".concept-menu")!.hidden).toBe(true);
+  });
+
   it("leaves the keys to the form that holds the keyboard", async () => {
     const { host } = await shellOver("# T\n\nword\n");
     highlight(host, "word");

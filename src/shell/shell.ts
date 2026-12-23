@@ -395,6 +395,12 @@ export class Shell {
         const target = event.target as Node | null;
         // A right-click on the menu itself is the menu's business.
         if (target !== null && menu.contains(target)) return;
+        // So is a right-click in a textarea being written into: the words there are not the
+        // document's, and the system's own editing menu is the right answer over them. Both
+        // doors to this menu say the same thing — the keyboard's has always refused a textarea,
+        // and the pointer agreeing late is how a concept got offered from words the file never
+        // held.
+        if (target instanceof HTMLElement && target.tagName === "TEXTAREA") return;
         // Every right-click anywhere in the frame is answered here, whatever the selection holds
         // and wherever in the frame it lands: the pane alone was too narrow a claim, since a
         // right-click a little off the words — on the bar, the tree, the gutter — is still a
