@@ -394,22 +394,18 @@ export class Shell {
         const target = event.target as Node | null;
         // A right-click on the menu itself is the menu's business.
         if (target !== null && menu.contains(target)) return;
-        const pane = this.elements["document"];
-        const overPane = pane !== undefined && target !== null && pane.contains(target);
-        // Answered before anyone else can answer it. Over the document the reply is ours whatever
-        // the selection holds: a menu that waits for a selection that never comes leaves the OS to
-        // answer instead, and Look Up arrives over the top of the card.
-        if (overPane) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
+        // Every right-click anywhere in the frame is answered here, whatever the selection holds
+        // and wherever in the frame it lands: the pane alone was too narrow a claim, since a
+        // right-click a little off the words — on the bar, the tree, the gutter — is still a
+        // right-click on the card, and one the OS answers with Look Up when we stay quiet.
+        event.preventDefault();
+        event.stopPropagation();
         const selection = globalThis.getSelection();
         const text = selection?.toString() ?? "";
         const point = event as unknown as { clientX: number; clientY: number };
         if (text.trim().length === 0) {
           // An empty state that says nothing reads as a broken menu; one that says what to do next
-          // is an answer of its own. Only over the pane: elsewhere the OS still answers.
-          if (!overPane) return;
+          // is an answer of its own.
           item.disabled = true;
           item.textContent = "Highlight words first";
           menu.style.top = `${point.clientY}px`;

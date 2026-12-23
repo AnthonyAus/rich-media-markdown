@@ -103,6 +103,19 @@ describe("the menu and the form", () => {
     expect(menu.style.top).toBe("90px");
   });
 
+  it("answers a right-click anywhere in the frame, not only over the words", async () => {
+    const { host } = await shellOver("# T\n\nword\n");
+    globalThis.getSelection()!.removeAllRanges();
+    // The tree, well away from the document pane: still part of the card, and a right-click on
+    // the card is answered by the card or not answered at all.
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    host.querySelector(".tree")!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const entry = host.querySelector<HTMLButtonElement>(".concept-menu-item")!;
+    expect(entry.textContent).toBe("Highlight words first");
+    expect(entry.disabled).toBe(true);
+  });
+
   it("answers a right-click over nothing highlighted with what to do next", async () => {
     const { host } = await shellOver("# T\n\nword\n");
     globalThis.getSelection()!.removeAllRanges();
