@@ -76,14 +76,14 @@ describe("arming the door", () => {
     control(made.root, "comment").click();
     const badge = made.dom.window.document.querySelector<HTMLElement>(".comment-cursor-badge");
     expect(badge, "an armed mode should announce itself beside the pointer").not.toBeNull();
-    made.root.ownerDocument.defaultView!.dispatchEvent(
+    made.dom.window.document.dispatchEvent(
       new made.dom.window.MouseEvent("mousemove", { clientX: 120, clientY: 60, bubbles: true }));
     expect(badge?.style.left).toBe("134px");
     expect(badge?.style.top).toBe("78px");
     control(made.root, "comment").click();
     expect(made.dom.window.document.querySelector(".comment-cursor-badge")).toBeNull();
     // A stray move after the door is closed must not resurrect anything.
-    made.root.ownerDocument.defaultView!.dispatchEvent(
+    made.dom.window.document.dispatchEvent(
       new made.dom.window.MouseEvent("mousemove", { clientX: 1, clientY: 2, bubbles: true }));
     expect(made.dom.window.document.querySelector(".comment-cursor-badge")).toBeNull();
   });
