@@ -162,11 +162,12 @@ describe("the shape of the bar", () => {
     }
   });
 
-  it("says on the comment control why clicking it does nothing", async () => {
+  it("names the comment control for what a click will do, not for what it is", async () => {
     const { dom, shell, root } = make();
     await shell.start();
-    expect(control(root, "comment").title).toContain("T19");
-    expect(control(root, "comment").getAttribute("aria-label")).toBe("Comment");
+    expect(control(root, "comment").getAttribute("aria-label")).toBe("Show the pins on this document");
+    // And it is no longer disabled: it does something now, which is what T19 was waiting on.
+    expect(control(root, "comment").getAttribute("aria-disabled")).not.toBe("true");
   });
 
   it("names the mode control for what a click will do", async () => {

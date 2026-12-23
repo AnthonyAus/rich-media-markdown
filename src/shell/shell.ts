@@ -13,6 +13,7 @@ import { drawChooser } from "./chooser.js";
 import type { FormatKind } from "../editor/format.js";
 import type { TableKind } from "../editor/table-edit.js";
 import { conceptPrompt, conceptStageLabel } from "./concept.js";
+import { PinStore, drawPins } from "./pins.js";
 
 /** How big the picker grid is: enough to reach for, small enough to be a grid. */
 const PICKER_ROWS = 8;
@@ -146,6 +147,7 @@ export class Shell {
    */
   private home?: string | undefined;
   private stopWatchingFormat?: (() => void) | undefined;
+  private readonly pins = new PinStore();
   /** What was last highlighted, and the document it was highlighted in. */
   private selection?: { text: string; from: string } | undefined;
   private readonly elements: Record<string, HTMLElement | undefined> = {};
@@ -249,8 +251,7 @@ export class Shell {
       () => this.startComment(),
       "message-square",
     );
-    this.elements["comment"].setAttribute("aria-disabled", "true");
-    this.elements["comment"].title = "The comment mini-chat is not decided yet (T19).";
+    name(this.elements["comment"], "Show the pins on this document");
     this.setMode("view");
     const body = el(root, "div", "body");
     this.elements["tree"] = el(body, "nav", "tree");
@@ -448,6 +449,10 @@ export class Shell {
         return;
       }
       offer(prompt);
+      // Placed as well as offered: the words carry what was asked for, and a pin is how they are
+      // still there when the offering is out of sight.
+      this.pins.add({ document: from, anchor: selection, body: box.value.trim() || selection });
+      this.drawPins();
       send.textContent = conceptStageLabel("offered", harness);
       // The offering is the whole of what this can do, so the form says so and gets out of the way.
       setTimeout(() => this.closeConceptForm(), 1200);
@@ -930,6 +935,9 @@ export class Shell {
     const view = this.elements["document"];
     if (!view || this.rendered === undefined) return;
     view.innerHTML = this.rendered.html;
+    // The pins are drawn over what was just put up, and not before: drawing over an empty pane is
+    // drawing over nothing.
+    this.drawPins();
   }
 
   /**
@@ -1009,8 +1017,25 @@ export class Shell {
   }
 
   /** The comment affordance exists but does nothing yet: T19 is undecided. */
+  /**
+   * Show or hide the pins on the document being read.
+   *
+   * The button is named for what a click will do, the way the mode button is: a control called
+   * "Comment" while it is showing the comments reads as a label rather than as a way out.
+   */
   private startComment(): void {
-    this.showNotice("The comment mini-chat is not decided yet (T19).");
+    const control = this.elements["comment"];
+    if (control === undefined) return;
+    const shown = this.pins.toggle();
+    name(control, shown ? "Hide the pins on this document" : "Show the pins on this document");
+    control.setAttribute("aria-pressed", shown ? "true" : "false");
+    this.drawPins();
+  }
+
+  private drawPins(): void {
+    const view = this.elements["document"];
+    if (view === undefined || this.currentDocument === undefined) return;
+    drawPins(view, this.pins.on(this.currentDocument), this.pins.visible);
   }
 
   private showNotice(message: string): void {

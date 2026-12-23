@@ -151,6 +151,16 @@
 
     .concept-menu-item:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 
+    /* A pin: the words it is anchored to, marked rather than pointed at. The mark is the pin's
+       whole appearance until it is opened, and a document covered in them is a document that has
+       been changed in front of the person reading it — which is why they are hidden by default. */
+    .document-view mark.pin {
+      background: color-mix(in srgb, #ffd400 45%, transparent);
+      border-radius: 2px;
+      cursor: pointer;
+      padding: 0 .05rem;
+    }
+
     .concept-overlay {
       position: fixed;
       inset: 0;

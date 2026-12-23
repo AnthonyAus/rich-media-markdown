@@ -314,11 +314,15 @@ describe("the shell", () => {
     expect(dom.window.document.querySelector(".notice")?.textContent).toContain("unsaved edits");
   });
 
-  it("leaves the comment affordance in place but not pretending to work", async () => {
+  it("shows and hides the pins with the comment control", async () => {
     const comment = dom.window.document.querySelector<HTMLElement>('[data-role="comment"]');
-    expect(comment?.getAttribute("aria-disabled")).toBe("true");
+    expect(comment?.getAttribute("aria-disabled")).not.toBe("true");
     click(comment);
     await settle();
-    expect(dom.window.document.querySelector(".notice")?.textContent).toContain("T19");
+    expect(comment?.getAttribute("aria-pressed")).toBe("true");
+    expect(comment?.getAttribute("aria-label")).toBe("Hide the pins on this document");
+    click(comment);
+    await settle();
+    expect(comment?.getAttribute("aria-pressed")).toBe("false");
   });
 });
