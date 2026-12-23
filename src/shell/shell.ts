@@ -1064,13 +1064,26 @@ export class Shell {
     this.updateSaveState();
   }
 
-  /** Leave the marked-ness behind when leaving Edit, whatever ended the edit. */
+  /**
+   * Leave the marked-ness behind when leaving Edit, whatever ended the edit.
+   *
+   * A release that fails is said out loud: swallowed quietly it leaves the document marked as
+   * edited by an editor that has already gone, which is the one kind of lock nobody can reason
+   * about from inside the room.
+   */
   private releaseMarkIfHeld(): void {
     if (!this.holdingLock) return;
     this.holdingLock = false;
     this.stopPolling();
     const path = this.currentDocument;
-    if (path !== undefined) void this.deps.releaseEdit?.(path).catch(() => undefined);
+    if (path === undefined) return;
+    void this.deps.releaseEdit?.(path).catch((fault: unknown) => {
+      this.showNotice(
+        `The edit was left behind on "${path}": it could not be released (${String(
+          fault instanceof Error ? fault.message : fault,
+        )}). Ending it with force breaks a lock whose editor never came back.`,
+      );
+    });
   }
 
   /** While typing, ask whether the world moved: the document, or the record left in it. */

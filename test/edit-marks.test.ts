@@ -96,6 +96,21 @@ describe("the mark taken on entering Edit", () => {
     expect(bar(root).getAttribute("data-mode")).toBe("view");
   });
 
+  it("says so when the mark cannot be released, instead of leaving a silent zombie", async () => {
+    const made = make({
+      acquireEdit: async () => undefined,
+      releaseEdit: async () => { throw new Error("the connection went away"); },
+    });
+    await made.shell.start();
+    control(made.root, "mode").click();
+    await settle();
+    control(made.root, "mode").click(); // leave the edit
+    await settle();
+    const notice = made.root.querySelector(".notice");
+    expect(notice?.textContent, "a failed release must be heard").toMatch(/could not be released/);
+    expect(notice?.textContent).toMatch(/force/);
+  });
+
   it("takes the mark on the way in and releases it on the way out", async () => {
     const took: string[] = [];
     const gave: string[] = [];
