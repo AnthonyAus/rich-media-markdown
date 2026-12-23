@@ -38,6 +38,19 @@ class FakeHost {
 }
 
 describe("the host bridge", () => {
+  it("settles for arguments that have not arrived yet, and gives up on the bound", async () => {
+    const host = new FakeHost();
+    const bridge = new Bridge(host as never);
+    // The answer arrives late — after the waiter has started waiting, which is the whole point.
+    const waiting = bridge.settleMount(500);
+    setTimeout(() => host.send("ui/notifications/tool-input", { arguments: { path: "late.md" } }), 10);
+    expect((await waiting)?.["path"]).toBe("late.md");
+    // With nothing ever said, patience ends at the bound rather than never.
+    const other = new FakeHost();
+    const quiet = new Bridge(other as never);
+    expect(await quiet.settleMount(20)).toBeUndefined();
+  });
+
   it("keeps the call's arguments even when nobody is listening yet", async () => {
     const host = new FakeHost();
     const bridge = new Bridge(host as never);

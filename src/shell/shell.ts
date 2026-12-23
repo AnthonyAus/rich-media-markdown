@@ -84,7 +84,7 @@ export interface ShellDeps {
    * The document the mount asked for, when the host delivered the call's own arguments. Absent
    * means the View was opened without one, and the Space's own order decides.
    */
-  initialDocument?(): string | undefined;
+  initialDocument?(): Promise<string | undefined>;
   onOpen?(relativePath: string): void;
   /**
    * The display modes this host can show, and the one it is showing now. Absent means the host has
@@ -761,7 +761,8 @@ export class Shell {
     // What the person asked for comes first: the hash when they navigated here before, the
     // mount's argument when the host carried one, and only then the Space's own order.
     const fromUrl = hashToDocumentPath(globalThis.location?.hash ?? "");
-    const first = fromUrl ?? this.deps.initialDocument?.() ?? (await this.firstDocument());
+    const mountedDoc = await this.deps.initialDocument?.();
+    const first = fromUrl ?? mountedDoc ?? (await this.firstDocument());
     if (first !== undefined) await this.open(first, { replace: true });
     else this.showEmptySpace();
   }

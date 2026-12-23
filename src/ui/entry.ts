@@ -143,10 +143,11 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
   let current = hostContext.displayMode ?? "inline";
 
   let unsaved = false;
-  // What the mounting call asked for, kept by the Bridge from the instant the page loaded —
-  // arriving as `ui/notifications/tool-input`, once, whenever the host feels like saying it.
-  const mountPathOf = (): string | undefined => {
-    const asked = bridge.mountArguments()?.["path"];
+  // What the mounting call asked for, waited for with a bound: the host says it once, whenever
+  // it feels like, and a View that gambles on the timing opens elsewhere on the unlucky day.
+  const mountPathOf = async (): Promise<string | undefined> => {
+    const said = await bridge.settleMount(750);
+    const asked = said?.["path"];
     return typeof asked === "string" && asked.length > 0 ? asked : undefined;
   };
   // Named for this mount: the record needs to know which view took the edit, so it can give it

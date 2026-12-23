@@ -48,7 +48,7 @@ describe("where the View opens", () => {
 
   it("opens the document the mount named when the host carried the call's arguments", async () => {
     const { shell } = make("https://h.test/", {
-      initialDocument: () => "system/TTRPG/Technoir/index.md",
+      initialDocument: async () => "system/TTRPG/Technoir/index.md",
     });
     await shell.start();
     expect(shell.currentDocument).toBe("system/TTRPG/Technoir/index.md");
@@ -56,7 +56,7 @@ describe("where the View opens", () => {
 
   it("yields to the hash when the person navigated somewhere deeper already", async () => {
     const { shell } = make("https://h.test/#/system/TTRPG/Technoir/about.md", {
-      initialDocument: () => "system/TTRPG/Technoir/index.md",
+      initialDocument: async () => "system/TTRPG/Technoir/index.md",
     });
     await shell.start();
     expect(shell.currentDocument).toBe("system/TTRPG/Technoir/about.md");

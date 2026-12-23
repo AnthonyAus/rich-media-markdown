@@ -81,6 +81,22 @@ export class Bridge {
     return this.toolInput;
   }
 
+  private settled: (() => void) | undefined = undefined;
+
+  /**
+   * Wait, bounded, for the host to say what the mounting call asked. Usually it has already:
+   * the notification lands while the View is still building. But "usually" is a race, and a
+   * View that opens wherever it happens to be by the time it asks opens somewhere else on the
+   * unlucky day. This ends the gambling: the answer or a short patience, whichever finishes first.
+   */
+  async settleMount(timeoutMs: number): Promise<Readonly<Record<string, unknown>> | undefined> {
+    if (this.toolInput !== undefined) return this.toolInput;
+    return await new Promise((resolve) => {
+      const timer = setTimeout(() => { this.settled = undefined; resolve(undefined); }, timeoutMs);
+      this.settled = () => { clearTimeout(timer); resolve(this.toolInput); };
+    });
+  }
+
   onMessage(listener: (method: string, params: unknown) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -136,6 +152,7 @@ export class Bridge {
         const asked = said?.arguments;
         if (asked !== null && typeof asked === "object") {
           this.toolInput = asked as { path?: unknown; [key: string]: unknown };
+          this.settled?.();
         }
       }
       for (const listener of this.listeners) listener(message.method, message.params);
