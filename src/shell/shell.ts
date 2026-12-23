@@ -99,13 +99,14 @@ export interface ShellDeps {
    */
   mount?(card: Card): Promise<void>;
   /**
-   * Offer text for the person to send from the harness's own composer.
+   * Put an offer in the Space's queue of concepts asked for from highlighted words.
    *
-   * An app inside a card cannot start a turn in a chat the person is having, so this offers and
-   * stops there: whether anything happens is theirs. Absent means nothing can be offered, which is
-   * said rather than pretended.
+   * An app inside a card cannot start a turn in a chat the person is having, so what it leaves is
+   * a record that waits: durable, and acted on by an agent turn or by the person asking for one.
+   * Rejection surfaces here — a queue that refused must not be drawn as a pin that was kept.
+   * Absent means nothing can be offered, which is said rather than pretended.
    */
-  offerPrompt?(text: string): void;
+  offerConcept?(offer: { document: string; anchor: string; body: string; prompt: string }): Promise<void> | void;
   /** What the harness is called, for the words on a button that sends to it. */
   harnessName?(): string;
   /** Ask whether an app from this server may run. Once per server, and remembered. */
@@ -511,21 +512,29 @@ export class Shell {
     send.textContent = conceptStageLabel("ask", harness);
     send.addEventListener("click", () => {
       const prompt = conceptPrompt({ selection, from, description: box.value });
-      const offer = this.deps.offerPrompt;
+      const offer = this.deps.offerConcept;
       if (offer === undefined) {
         // Nothing can be offered to, and a button that said "sent" would be a lie about a thing
         // that never left the frame.
         send.textContent = "nothing to send to";
         return;
       }
-      offer(prompt);
-      // Placed as well as offered: the words carry what was asked for, and a pin is how they are
-      // still there when the offering is out of sight.
-      this.pins.add({ document: from, anchor: selection, body: box.value.trim() || selection });
-      this.drawPins();
-      send.textContent = conceptStageLabel("offered", harness);
-      // The offering is the whole of what this can do, so the form says so and gets out of the way.
-      setTimeout(() => this.closeConceptForm(), 1200);
+      void (async () => {
+        try {
+          await offer({ document: from, anchor: selection, body: box.value.trim(), prompt });
+        } catch {
+          // The queue refused: say so plainly rather than draw a pin where no offer was kept.
+          send.textContent = conceptStageLabel("failed", harness);
+          return;
+        }
+        // Queued as well as drawn: the words carry what was asked for, and a pin is how they are
+        // still there when the queue is out of sight.
+        this.pins.add({ document: from, anchor: selection, body: box.value.trim() || selection });
+        this.drawPins();
+        send.textContent = conceptStageLabel("queued", harness);
+        // The offering is the whole of what this can do, so the form says so and gets out of the way.
+        setTimeout(() => this.closeConceptForm(), 1200);
+      })();
     });
 
     // Escape closes it, because a form over a document that can only be dismissed by finding its

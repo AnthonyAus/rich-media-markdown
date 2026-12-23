@@ -100,6 +100,14 @@ Saving preserves every byte that was not edited — line endings, a missing trai
 indentation — because the write splices into the file's own text rather than round-tripping a
 parsed tree.
 
+## Offers
+
+A concept asked for from a highlighted selection is left behind as an **offer**: a record in the
+Space's queue at \`.markdown-mcp/offers.jsonl\` — machine state beside the documents, never among
+them, safe to delete. Nothing about an offer runs itself and nothing is sent into anyone's chat.
+\`pending_offers\` lists what waits, oldest first; \`take_offers\` removes and returns it, and
+taking is how an offer stops waiting. An offer waiting is a request for the work it names.
+
 ## Starting it
 
 \`\`\`sh

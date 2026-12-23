@@ -44,12 +44,13 @@ describe("the prompt", () => {
 describe("the button", () => {
   it("is named for what it sends to", () => {
     expect(conceptStageLabel("ask", "FreeHand")).toBe("send to FreeHand");
-    expect(conceptStageLabel("offered", "FreeHand")).toBe("offered to FreeHand");
+    expect(conceptStageLabel("queued", "FreeHand")).toBe("queued for FreeHand");
   });
 });
 
 describe("the menu and the form", () => {
-  async function shellOver(source: string, offered: string[] = []) {
+  interface Offered { document: string; anchor: string; body: string; prompt: string }
+  async function shellOver(source: string, offered: Offered[] = []) {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const shell = new Shell({
@@ -63,7 +64,7 @@ describe("the menu and the form", () => {
       setUnsavedEdits: () => {},
       resolveLink: async (target: string) => target,
       onOpen: () => {},
-      offerPrompt: (text: string) => offered.push(text),
+      offerConcept: (offer) => { offered.push(offer); },
       harnessName: () => "FreeHand",
     });
     await shell.start();
@@ -190,7 +191,7 @@ describe("the menu and the form", () => {
   });
 
   it("offers the words and closes, and says what it did rather than pretending", async () => {
-    const offered: string[] = [];
+    const offered: Offered[] = [];
     const { host } = await shellOver("# T\n\nword\n", offered);
     highlight(host, "word");
     host.querySelector(".document-view")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
@@ -198,10 +199,16 @@ describe("the menu and the form", () => {
 
     host.querySelector<HTMLTextAreaElement>(".concept-box")!.value = "a map of things";
     host.querySelector<HTMLElement>(".concept-send")!.click();
-    expect(host.querySelector(".concept-send")!.textContent).toBe("offered to FreeHand");
+    // The button says what has happened once it has: the record is in, and the words in it are
+    // the ones asked for.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.querySelector(".concept-send")!.textContent).toBe("queued for FreeHand");
     expect(offered.length).toBe(1);
-    expect(offered[0]).toContain("knowledge skill");
-    expect(offered[0]).toContain("a map of things");
+    const first = offered[0]!;
+    expect(first.prompt).toContain("knowledge skill");
+    expect(first.prompt).toContain("a map of things");
+    expect(first.anchor).toBe("word");
+    expect(first.body).toBe("a map of things");
 
     await new Promise((resolve) => setTimeout(resolve, 1300));
     expect(host.querySelector(".concept-overlay")).toBeNull();

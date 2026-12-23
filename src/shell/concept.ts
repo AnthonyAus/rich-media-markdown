@@ -36,15 +36,17 @@ export function conceptPrompt(request: ConceptRequest): string {
  * Stages are named by what has happened rather than by a spinner: a button that says "sending" and
  * then "done" without saying to what is a button whose states nobody can tell apart.
  */
-export type ConceptStage = "ask" | "offered" | "failed";
+export type ConceptStage = "ask" | "queued" | "failed";
 
 /** The words on the button at each stage. */
 export function conceptStageLabel(stage: ConceptStage, harness: string): string {
   switch (stage) {
     case "ask":
       return `send to ${harness}`;
-    case "offered":
-      return `offered to ${harness}`;
+    case "queued":
+      // Said by what has happened: the offer waits in the Space's own queue, and the harness sees
+      // waiting offers on its next turn. Nothing was sent into anyone's chat.
+      return `queued for ${harness}`;
     case "failed":
       return `not offered — try again`;
   }

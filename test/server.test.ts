@@ -37,22 +37,43 @@ const names = (tools: { name: string }[]) => tools.map((tool) => tool.name).sort
 describe("the server's tool surface", () => {
   it("exposes exactly the tools it means to", async () => {
     const { tools } = await client.listTools();
-    // The document surface was list, read and resolve. Mounting came later by decision, and saving
-    // came later still so the interface could write. The count is the point: a tool appears here
-    // because someone chose it to.
+    // The document surface was list, read and resolve. Mounting came later by decision, saving
+    // came later still so the interface could write, and the offer queue came after that: offers
+    // wait beside the documents rather than writing among them. The count is the point: a tool
+    // appears here because someone chose it to.
     // This client mounts nothing, so the two mount tools are not registered here; the CLI's does.
     expect(names(tools).sort()).toEqual(
-      ["list_documents", "read_document", "resolve_reference", "save_document"].sort(),
+      ["list_documents", "read_document", "resolve_reference", "save_document", "offer_concept", "pending_offers", "take_offers"].sort(),
     );
   });
 
   it("exposes one write tool, and nothing that removes or searches", async () => {
     // A write path was added so the interface can save; it goes through the checked path, which
     // refuses a document that moved underneath. Removing a document and searching the Space are
-    // still not exposed, and neither was ever asked for.
+    // still not exposed, and neither was ever asked for. The queue tools write their own machine
+    // state beside the documents — no document is written by any of them.
     const { tools } = await client.listTools();
     expect(names(tools)).toContain("save_document");
     expect(names(tools).filter((name) => /delete|remove|search|find|grep/i.test(name))).toEqual([]);
+  });
+
+  it("carries an offer from the card's side to whoever comes looking", async () => {
+    const offered = await client.callTool({
+      name: "offer_concept",
+      arguments: { document: "index.md", anchor: "the city", body: "noir sprawl", prompt: "Add the city as a concept." },
+    });
+    const added = (offered.structuredContent as { offer: { id: string } }).offer;
+    expect(added.id.length).toBeGreaterThan(0);
+
+    const waiting = await client.callTool({ name: "pending_offers", arguments: {} });
+    expect((waiting.content as { type: string; text: string }[])[0]?.text).toContain("the city");
+
+    const taken = await client.callTool({ name: "take_offers", arguments: { ids: [added.id] } });
+    const text = (taken.content as { type: string; text: string }[])[0]?.text ?? "";
+    expect(text).toContain("Add the city as a concept.");
+
+    const after = await client.callTool({ name: "pending_offers", arguments: {} });
+    expect((after.content as { type: string; text: string }[])[0]?.text).toBe("(none waiting)");
   });
 
   it("lists documents through the Storage", async () => {

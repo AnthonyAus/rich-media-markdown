@@ -39,6 +39,7 @@ import { registerSkill } from "./skill.js";
 import { SKILLS_EXTENSION, registerSkills, skillsExtensionDeclaration } from "./skills.js";
 import { APPS_EXTENSION, appsExtensionDeclaration } from "./apps.js";
 import { registerSaving } from "./saving.js";
+import { OfferQueue, registerOffers } from "./offers.js";
 
 export const UI_RESOURCE_URI = VIEWER_URI;
 export const UI_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
@@ -62,6 +63,8 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
     },
   );
   registerSaving(server, { space, storage });
+  // The queue of offers waiting to be acted on: beside the documents, never among them.
+  registerOffers(server, OfferQueue.at(space.root));
   registerViewer(server);
   // The guidance travels with the server rather than in someone's home directory.
   registerSkill(server);

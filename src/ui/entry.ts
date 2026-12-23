@@ -167,9 +167,10 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     // and "the harness" is what is left when it does not — a name invented here would be a name the
     // person does not recognise.
     harnessName: () => hello.hostContext?.name ?? "the harness",
-    // Offered, and stops there: an app inside a card cannot start a turn in the person's chat.
-    offerPrompt: (text: string) => {
-      bridge.notify("ui/notifications/prompt-offered", { prompt: text });
+    // Into the Space's own queue: durable, and waited on by whoever comes looking. The harness
+    // sees an offer on its next turn; nothing here starts a turn in the person's chat.
+    offerConcept: async (offer: { document: string; anchor: string; body: string; prompt: string }) => {
+      await bridge.request("tools/call", { name: "offer_concept", arguments: offer });
     },
     hasUnsavedEdits: () => unsaved,
     setUnsavedEdits: (dirty: boolean) => {
