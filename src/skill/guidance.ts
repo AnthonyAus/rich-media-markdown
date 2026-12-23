@@ -66,7 +66,13 @@ secrets is refused outright.
 }
 \`\`\`
 
-Configuration is read once, at start.
+Configuration is read once, at start: editing either file answers only after this server has
+been restarted, and a host that keeps one running in the background serves the old
+configuration until it is killed.
+
+**Mapping a language no app is mapped to yet** — where the resource URI comes from, what a
+server entry in your own config looks like, and how to prove the mount before trusting it:
+\`skill://rich-media-markdown/references/mapping-apps.md\`.
 
 ## Mounting an app
 

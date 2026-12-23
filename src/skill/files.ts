@@ -33,6 +33,11 @@ export function skillFiles(): SkillFile[] {
   return [
     { uri: SKILL_MD_URI, text: skillMd(), mimeType: "text/markdown" },
     {
+      uri: `${SKILL_ROOT}/references/mapping-apps.md`,
+      text: mappingApps(),
+      mimeType: "text/markdown",
+    },
+    {
       uri: `${SKILL_ROOT}/references/troubleshooting.md`,
       text: troubleshooting(),
       mimeType: "text/markdown",
@@ -74,6 +79,85 @@ function skillMd(): string {
   return skillDocument();
 }
 
+/**
+ * The procedure for a language nobody has mapped yet, kept out of `SKILL.md` because most visits
+ * never branch into it. Served beside the main file, so the pointer there leads somewhere real.
+ */
+function mappingApps(): string {
+  return `# Mapping a codeblock language to an app
+
+What it takes to make a fenced block mount an app that was never mapped before. Nothing here
+needs source reading: four things must agree, and each step checks one.
+
+## Find the resource URI the app is drawn from
+
+Ask the host rather than guess. A host that lists MCP servers can list one server's tools,
+and a tool that draws carries its UI resource:
+
+    freehand mcp tools <server> <tool>
+
+The listing names the resource, \`ui://…\`, and that exact string is what a mapping takes. A
+server whose tools name no UI resource draws nothing and cannot be mapped.
+
+## Map the language in the Space
+
+Add the language to \`markdown-mcp.json\` at the Space root, naming the resource and the server
+under the name your own config gives that server:
+
+    {
+      "mappings": {
+        "mermaid": [{ "uri": "ui://mermaid/view.html", "server": "mermaid" }]
+      }
+    }
+
+Several apps may carry one language; the card lets a reader choose between candidates.
+
+## Register the server, if your config does not know it
+
+\`~/.config/markdown-mcp/config.json\` says how to reach each named server. A command server
+is started as a child process and spoken to over stdio:
+
+    {
+      "servers": {
+        "mermaid": {
+          "command": "node",
+          "args": ["/full/path/to/the/server/index.js"],
+          "env": { "PORT": "8831" },
+          "cwd": "/full/path/to/the/repo",
+          "allowSameOrigin": false,
+          "allowUnsafeEval": false
+        }
+      }
+    }
+
+\`env\`, \`cwd\` and the two trust flags are optional; absent means unset, and both flags default
+to no. \`allowSameOrigin\` keeps a card on the origin serving it; \`allowUnsafeEval\` permits
+compiled code beyond WebAssembly. What tells them apart is which field is present: an entry
+carrying \`url\` instead of \`command\` is reached over the network rather than started.
+
+## Restart, then prove the mount
+
+Configuration is read once, at start. Stop the server and let it come back — a host keeping
+one alive in the background answers with the old configuration until it is killed — then ask
+for the mount yourself:
+
+    mount_codeblock_app {"language": "mermaid"}
+
+A URL on this server's previews origin coming back means every link held: the Space mapping
+resolved, the server reached, the app's bytes fetched, the policy set. A refusal names the
+link that broke. Open a document holding the fence and the card shows the app; mounting an
+already-mapped language alongside costs one call and proves the rewritten config serves both.
+
+## What the policy allows when an app declares nothing
+
+The floor: inline scripts, blob workers and wasm compilation allowed; everything else closed
+except the origin serving the card. A self-contained single-file viewer needs nothing wider.
+An app fetching assets from elsewhere loads halfway and fails quietly unless its server
+declares those domains or a trust flag covers it — see what the viewer fetches before
+concluding the mapping itself is wrong.
+`;
+}
+
 function troubleshooting(): string {
   return `# Troubleshooting a codeblock
 
@@ -81,8 +165,15 @@ Work through these in order. Each names what to look at rather than what to hope
 
 ## The card says no app is mapped
 
-Nothing in \`markdown-mcp.json\` offers that language. Add a mapping for it at the Space root.
-The card says this itself, and names the file.
+Nothing in \`markdown-mcp.json\` offers that language. Add a mapping for it at the Space root,
+naming a resource the server serves and a server your own config knows how to reach —
+registering one belongs to the mapping when the language is new. The card says this itself,
+and names the file.
+
+Added the mapping and nothing changed? Configuration is read once, at start: restart this
+server, because a host keeping one alive in the background answers with the old configuration
+until it is killed. The whole procedure, finding the URI included:
+\`skill://rich-media-markdown/references/mapping-apps.md\`.
 
 ## The card shows its source and says nothing mounted
 

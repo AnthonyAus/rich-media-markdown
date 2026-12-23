@@ -146,3 +146,34 @@ describe("the guidance cannot drift from the code", () => {
     expect(SKILL_DESCRIPTION).toMatch(/Use when/);
   });
 });
+
+describe("the mapping depth arrives with the server", () => {
+  it("is served beside the main file, carrying the recipe whole", async () => {
+    const read = (await client.readResource({
+      uri: "skill://rich-media-markdown/references/mapping-apps.md",
+    })) as { contents: { text?: string }[] };
+    const text = read.contents[0]?.text ?? "";
+    expect(text).toContain("# Mapping a codeblock language to an app");
+    // Both configs, by the fields that actually parse them.
+    expect(text).toContain("markdown-mcp.json");
+    expect(text).toContain("allowSameOrigin");
+    expect(text).toContain("allowUnsafeEval");
+    // A URI is found rather than guessed, and success is proven by a call.
+    expect(text).toContain("freehand mcp tools");
+    expect(text).toContain("mount_codeblock_app");
+    expect(text.toLowerCase()).toContain("read once, at start");
+  });
+
+  it("the main file sends the mapper onward to it", () => {
+    expect(SKILL_BODY).toContain("skill://rich-media-markdown/references/mapping-apps.md");
+  });
+
+  it("routes the unmapped-language answer through the restart", async () => {
+    const read = (await client.readResource({
+      uri: "skill://rich-media-markdown/references/troubleshooting.md",
+    })) as { contents: { text?: string }[] };
+    const text = read.contents[0]?.text ?? "";
+    expect(text).toContain("mapping-apps.md");
+    expect(text.toLowerCase()).toContain("restart");
+  });
+});
