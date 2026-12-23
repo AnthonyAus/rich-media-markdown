@@ -400,28 +400,48 @@ export class Shell {
         // right-click on the card, and one the OS answers with Look Up when we stay quiet.
         event.preventDefault();
         event.stopPropagation();
-        const selection = globalThis.getSelection();
-        const text = selection?.toString() ?? "";
         const point = event as unknown as { clientX: number; clientY: number };
-        if (text.trim().length === 0) {
-          // An empty state that says nothing reads as a broken menu; one that says what to do next
-          // is an answer of its own.
-          item.disabled = true;
-          item.textContent = "Highlight words first";
-          menu.style.top = `${point.clientY}px`;
-          menu.style.left = `${point.clientX}px`;
-          menu.hidden = false;
-          return;
-        }
-        item.disabled = false;
-        item.textContent = "Add concept";
-        this.selection = { text, from: this.currentDocument ?? "" };
-        menu.style.top = `${point.clientY}px`;
-        menu.style.left = `${point.clientX}px`;
-        menu.hidden = false;
+        this.presentSelectionMenu(point.clientX, point.clientY);
       },
       true,
     );
+
+    // A keyboard door into the same menu. The ContextMenu key and Shift+F10 are the context
+    // menu's own keys; Cmd/Ctrl+Shift+M is the laptop keyboard's version of the gesture, the
+    // way a comment on a selection is asked for elsewhere. Where the operating system answers
+    // the right-click instead of us, a menu with no keyboard door has no way in at all.
+    page.addEventListener("keydown", (event) => {
+      const pressed = event as unknown as {
+        key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; target: EventTarget | null;
+      };
+      const isMenuKey =
+        pressed.key === "ContextMenu" ||
+        (pressed.key === "F10" && pressed.shiftKey) ||
+        ((pressed.metaKey || pressed.ctrlKey) && pressed.shiftKey && (pressed.key === "m" || pressed.key === "M"));
+      if (!isMenuKey) return;
+      // The form holds the keyboard while it is open, and a textarea is for typing into:
+      // neither is a place a second menu should be torn up over.
+      if (this.elements["concept-overlay"] !== undefined) return;
+      if (pressed.target instanceof HTMLElement && pressed.target.tagName === "TEXTAREA") return;
+      event.preventDefault();
+      event.stopPropagation();
+      // Placed under the selection's own box rather than at the pointer: the selection is what
+      // the key was pressed over. With no range to hang from, the frame's corner is honest
+      // about having nowhere better.
+      let x = 8;
+      let y = 8;
+      try {
+        const selection = globalThis.getSelection();
+        if (selection !== null && selection.rangeCount > 0) {
+          const rect = selection.getRangeAt(0).getBoundingClientRect();
+          x = rect.left;
+          y = rect.bottom + 4;
+        }
+      } catch {
+        // A frame that refuses the question is answered by the corner.
+      }
+      this.presentSelectionMenu(x, y);
+    });
     // The window rather than the document: a press anywhere in the frame, including outside the
     // panes, is what should close a menu.
     const above = aboveFrame();
@@ -432,6 +452,29 @@ export class Shell {
     above.addEventListener("keydown", (event) => {
       if ((event as unknown as { key: string }).key === "Escape") menu.hidden = true;
     });
+  }
+
+  /** The menu at a point: one entry when there are words, one explanation when there are not. */
+  private presentSelectionMenu(x: number, y: number): void {
+    const menu = this.elements["concept-menu"];
+    const item = menu?.querySelector<HTMLButtonElement>(".concept-menu-item");
+    if (menu === undefined || item == null) return;
+    menu.style.top = `${y}px`;
+    menu.style.left = `${x}px`;
+    const selection = globalThis.getSelection();
+    const text = selection?.toString() ?? "";
+    if (text.trim().length === 0) {
+      // An empty state that says nothing reads as a broken menu; one that says what to do next
+      // is an answer of its own.
+      item.disabled = true;
+      item.textContent = "Highlight words first";
+      menu.hidden = false;
+      return;
+    }
+    item.disabled = false;
+    item.textContent = "Add concept";
+    this.selection = { text, from: this.currentDocument ?? "" };
+    menu.hidden = false;
   }
 
   /**

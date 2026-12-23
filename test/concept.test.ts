@@ -116,6 +116,53 @@ describe("the menu and the form", () => {
     expect(entry.disabled).toBe(true);
   });
 
+  it("opens the same menu from the keyboard when the context-menu key is pressed", async () => {
+    const { host } = await shellOver("# T\n\nword\n");
+    highlight(host, "word");
+    // The context menu's own key, on a selection: the menu arrives where the right-click would
+    // have put it, under the words themselves.
+    host.querySelector(".document-view")!.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }),
+    );
+    expect(host.querySelector<HTMLElement>(".concept-menu")!.hidden).toBe(false);
+    expect(host.querySelector(".concept-menu-item")!.textContent).toBe("Add concept");
+  });
+
+  it("takes Cmd+Shift+M as the same gesture on keyboards without the menu key", async () => {
+    const { host } = await shellOver("# T\n\nword\n");
+    highlight(host, "word");
+    host.querySelector(".document-view")!.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", { key: "m", metaKey: true, shiftKey: true, bubbles: true }),
+    );
+    expect(host.querySelector<HTMLElement>(".concept-menu")!.hidden).toBe(false);
+    expect(host.querySelector(".concept-menu-item")!.textContent).toBe("Add concept");
+  });
+
+  it("says what to do next when the menu key is pressed with nothing highlighted", async () => {
+    const { host } = await shellOver("# T\n\nword\n");
+    globalThis.getSelection()!.removeAllRanges();
+    host.querySelector(".document-view")!.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }),
+    );
+    const entry = host.querySelector<HTMLButtonElement>(".concept-menu-item")!;
+    expect(entry.textContent).toBe("Highlight words first");
+    expect(entry.disabled).toBe(true);
+  });
+
+  it("leaves the keys to the form that holds the keyboard", async () => {
+    const { host } = await shellOver("# T\n\nword\n");
+    highlight(host, "word");
+    host.querySelector(".document-view")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    host.querySelector<HTMLElement>(".concept-menu-item")!.click();
+    expect(host.querySelector(".concept-overlay")).not.toBeNull();
+    // The form is open; a second menu torn up over it would answer nothing honest.
+    host.querySelector(".document-view")!.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }),
+    );
+    expect(host.querySelectorAll(".concept-menu:not([hidden])")).toHaveLength(0);
+    expect(host.querySelector(".concept-overlay")).not.toBeNull();
+  });
+
   it("answers a right-click over nothing highlighted with what to do next", async () => {
     const { host } = await shellOver("# T\n\nword\n");
     globalThis.getSelection()!.removeAllRanges();
