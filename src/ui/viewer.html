@@ -147,13 +147,31 @@
       font-size: .85rem;
     }
 
-    /* Comment mode arms the pointer: a cursor that knows it is being aimed at comments, over
-       both the rendered document and the editor's own surface. */
-    .document[data-comment-mode="on"],
-    .document[data-comment-mode="on"] .document-view,
-    .document[data-comment-mode="on"] .ProseMirror,
-    .document[data-comment-mode="on"] [contenteditable] {
-      cursor: cell;
+    /* Comment mode arms the pointer: the whole page becomes a placement surface, while things
+       that answer for themselves stay cursor-honest. The flag sits on the root, so the rules
+       hang off the root. */
+    html[data-comment-mode="on"],
+    html[data-comment-mode="on"] * {
+      cursor: cell !important;
+    }
+
+    html[data-comment-mode="on"] .command-bar *,
+    html[data-comment-mode="on"] .concept-overlay *,
+    html[data-comment-mode="on"] .comment-thread *,
+    html[data-comment-mode="on"] .comment-input {
+      cursor: auto !important;
+    }
+
+    html[data-comment-mode="on"] .command-bar button {
+      cursor: pointer !important;
+    }
+
+    /* A pressed control wears its state visibly — an armed door you cannot see is an unresponsive
+       door as far as anyone stands outside it. */
+    .command-bar button[aria-pressed="true"] {
+      background: #2f5e9e;
+      border-color: #2f5e9e;
+      color: #ffffff;
     }
 
     /* A thread: its words quoted, what was asked beneath them, answers gathering under that.
@@ -179,7 +197,10 @@
       justify-content: space-between;
       align-items: baseline;
       gap: .5rem;
+      cursor: grab;   /* the head drags the box out of the way when it covers something */
     }
+
+    .comment-thread-head:active { cursor: grabbing; }
 
     .comment-anchor {
       font-weight: 600;

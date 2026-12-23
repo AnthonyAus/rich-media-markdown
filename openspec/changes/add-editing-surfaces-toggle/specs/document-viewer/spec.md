@@ -6,10 +6,9 @@
 
 The command bar SHALL hold the view/edit toggle, the save state, the way into configuration, a
 table-of-contents popup, and the comment affordance. It SHALL NOT hold a search. What the bar shows
-beyond those five is transient chrome owned by another requirement and governed by the mode that
-raises it: while a document is in Edit Mode the bar carries the control that chooses between the Rich
-Surface and the Verbatim Surface, and when Edit Mode ends that control SHALL be gone, leaving the bar
-as it was.
+beyond those five is transient chrome owned by another requirement: while a document is in Edit Mode
+it carries the control choosing between the Rich and Verbatim Surfaces, and that control is gone when
+Edit Mode ends.
 
 #### Scenario: The bar is shown
 
