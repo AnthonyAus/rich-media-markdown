@@ -167,9 +167,10 @@ describe("the shape of the bar", () => {
   it("names the comment control for what a click will do, not for what it is", async () => {
     const { dom, shell, root } = make();
     await shell.start();
-    expect(control(root, "comment").getAttribute("aria-label")).toBe("Show the pins on this document");
-    // And it is no longer disabled: it does something now, which is what T19 was waiting on.
-    expect(control(root, "comment").getAttribute("aria-disabled")).not.toBe("true");
+    // What a click will do now is arm comment placement — the thread machinery that grew out of
+    // the pin toggling it replaced.
+    expect(control(root, "comment").getAttribute("aria-label")).toBe("Add a comment");
+    expect(control(root, "comment").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("names the mode control for what a click will do", async () => {

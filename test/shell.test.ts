@@ -314,15 +314,19 @@ describe("the shell", () => {
     expect(dom.window.document.querySelector(".notice")?.textContent).toContain("unsaved edits");
   });
 
-  it("shows and hides the pins with the comment control", async () => {
+  it("arms comment placement with the comment control, and says so while armed", async () => {
+    // The control grew out of pin toggling into the thread door: what a click does now is arm
+    // placement, and the pressed state is carried from birth like any two-state control.
     const comment = dom.window.document.querySelector<HTMLElement>('[data-role="comment"]');
     expect(comment?.getAttribute("aria-disabled")).not.toBe("true");
+    expect(comment?.getAttribute("aria-pressed")).toBe("false");
     click(comment);
     await settle();
     expect(comment?.getAttribute("aria-pressed")).toBe("true");
-    expect(comment?.getAttribute("aria-label")).toBe("Hide the pins on this document");
+    expect(comment?.getAttribute("aria-label")).toBe("Stop adding comments");
     click(comment);
     await settle();
     expect(comment?.getAttribute("aria-pressed")).toBe("false");
+    expect(comment?.getAttribute("aria-label")).toBe("Add a comment");
   });
 });

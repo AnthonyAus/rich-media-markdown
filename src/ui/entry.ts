@@ -227,6 +227,36 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
         arguments: { path: relativePath, holder },
       });
     },
+    // Comment traffic goes through the board like everything else — the card holds no socket of
+    // its own, so questions wait on the board and answers are read back by id.
+    sendComment: async (ask: { document: string; anchor: string; body: string }) => {
+      const result = (await bridge.request("tools/call", {
+        name: "send_comment",
+        arguments: ask,
+      })) as ToolResult & { structuredContent?: { ask?: { id?: string } } };
+      if (result.isError) {
+        throw new Error(result.content?.map((part) => part.text ?? "").join(" ") || "The comment could not be sent.");
+      }
+      const id = result.structuredContent?.ask?.id;
+      if (id === undefined) throw new Error("The comment went out without an id to answer by.");
+      return id;
+    },
+    fetchReplies: async (ids: readonly string[]) => {
+      const result = (await bridge.request("tools/call", {
+        name: "comment_replies",
+        arguments: { ids: [...ids] },
+      })) as ToolResult & {
+        structuredContent?: { replies?: { commentId?: string; text?: string }[] };
+      };
+      const replies = result.structuredContent?.replies ?? [];
+      return replies
+        .filter((reply): reply is { commentId: string; text: string } =>
+          typeof reply.commentId === "string" && typeof reply.text === "string")
+        .map((reply) => ({ commentId: reply.commentId, text: reply.text }));
+    },
+    dropComment: async (id: string) => {
+      await bridge.request("tools/call", { name: "drop_comment", arguments: { id } });
+    },
     editStatus: async (relativePath: string) => {
       const result = (await bridge.request("tools/call", {
         name: "edit_status",

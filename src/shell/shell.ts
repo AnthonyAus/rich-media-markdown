@@ -31,6 +31,27 @@ import { documentPathToHash, hashToDocumentPath } from "./url.js";
  * The frame the menu is answered to, which is the window rather than the document: a press anywhere
  * in the card, including outside the panes, is what should close a menu.
  */
+/**
+ * The word under a point, through the browser's own caret geometry — where it exists. A frame
+ * without that geometry gets nothing, and the placement falls back to selection alone: a gap said,
+ * not papered over with invented coordinates.
+ */
+function wordAt(x: number, y: number): string | undefined {
+  const doc = globalThis.document as Document & {
+    caretRangeFromPoint?: (px: number, py: number) => Range | null;
+  };
+  const range = doc.caretRangeFromPoint?.(x, y);
+  if (range === undefined || range === null) return undefined;
+  const node = range.startContainer;
+  if (node.nodeType !== 3) return undefined;
+  const text = node.textContent ?? "";
+  const offset = range.startOffset;
+  const before = text.slice(0, offset).match(/\S*$/)?.[0] ?? "";
+  const after = text.slice(offset).match(/^\S*/)?.[0] ?? "";
+  const word = `${before}${after}`.trim();
+  return word.length > 0 ? word : undefined;
+}
+
 function aboveFrame(): {
   addEventListener: (name: string, f: (event: Event) => void) => void;
   removeEventListener: (name: string, f: (event: Event) => void) => void;
@@ -53,6 +74,12 @@ function aboveFrame(): {
 }
 
 /** What one answer of the edit record says: notes counted, and the document's version right now. */
+/** One thing said under a comment, as it comes back from the board. */
+export interface CommentReplyView {
+  readonly commentId: string;
+  readonly text: string;
+}
+
 export interface EditRecordStatus {
   readonly notesTotal: number;
   readonly size?: number | undefined;
@@ -80,6 +107,15 @@ export interface ShellDeps {
   editStatus?(relativePath: string): Promise<EditRecordStatus | undefined>;
   /** How often to ask while editing. A detail of wiring, defaulted where the poller is built. */
   editPollIntervalMs?: number;
+  /**
+   * Comment traffic: a question goes out through `sendComment` and answers come back read by id.
+   * Absent means this host cannot carry them, and the box says so rather than pretending to send.
+   */
+  sendComment?(ask: { document: string; anchor: string; body: string }): Promise<string>;
+  fetchReplies?(ids: readonly string[]): Promise<readonly CommentReplyView[]>;
+  dropComment?(id: string): Promise<void>;
+  /** How often open threads are asked for answers. Defaulted where the poller is built. */
+  commentPollIntervalMs?: number;
   /**
    * The document the mount asked for, when the host delivered the call's own arguments. Absent
    * means the View was opened without one, and the Space's own order decides.
@@ -173,6 +209,11 @@ export class Shell {
   private lastNotes = 0;
   private changeBanner?: HTMLElement | undefined;
   private reloadingOver = false;
+  // Comment mode and its live threads: questions on their way out, answers waited for by id, and
+  // one shared timer asking every open thread at once.
+  private commenting = false;
+  private readonly threads: { id: string; el: HTMLElement; seen: Set<string> }[] = [];
+  private threadTimer?: ReturnType<typeof setInterval> | undefined;
   /**
    * The document the View was opened on, which "return to home" goes back to.
    *
@@ -290,11 +331,11 @@ export class Shell {
     this.elements["comment"] = button(
       bar,
       "comment",
-      "Comment",
-      () => this.startComment(),
+      "Add a comment",
+      () => this.toggleCommentMode(),
       "message-square",
     );
-    name(this.elements["comment"], "Show the pins on this document");
+    this.elements["comment"].setAttribute("aria-pressed", "false");
     this.setMode("view");
     const body = el(root, "div", "body");
     this.elements["tree"] = el(body, "nav", "tree");
@@ -1226,6 +1267,146 @@ export class Shell {
     void this.pollRecord(true); // Re-baseline against the record from here on.
   }
 
+  /**
+   * What a click or a drag placed: the words under the pointer become a thread's anchor, and a
+   * box opens where they were pointed at.
+   *
+   * A selection is taken as it stands — dragged words are already chosen by the time the button
+   * comes up. A bare click reaches for the word under the pointer through the browser's own caret
+   * geometry, and a frame without that geometry gets the selection path only, which is a gap said
+   * rather than papered over.
+   */
+  private placedOrDragged(event: Event): void {
+    if (!this.commenting) return;
+    const target = event.target as Node | null;
+    if (target instanceof HTMLElement === false) return;
+    if (target.closest(".comment-thread, .concept-overlay, .command-bar")) return;
+    const from = this.currentDocument;
+    if (from === undefined) return;
+    let anchor = (globalThis.getSelection()?.toString() ?? "").trim();
+    if (anchor.length === 0) {
+      const point = event as MouseEvent;
+      anchor = wordAt(point.clientX, point.clientY) ?? "";
+    }
+    if (anchor.length === 0) return; // a click on nothing places nothing, and says nothing
+    const box = (event as MouseEvent);
+    this.openCommentThread(anchor, from, box.clientX ?? 80, box.clientY ?? 80);
+  }
+
+  /** The thread itself: its words quoted, a box to write in, answers gathered under the question. */
+  private openCommentThread(anchor: string, document_: string, x: number, y: number): void {
+    const parent = this.elements["command-bar"]?.parentElement ?? undefined;
+    if (parent === undefined) return;
+    const harness = this.deps.harnessName?.() ?? "the harness";
+    const thread = el(parent, "div", "comment-thread");
+    thread.setAttribute("role", "group");
+    thread.setAttribute("aria-label", `Comment on "${anchor}"`);
+    thread.style.left = `${Math.max(8, Math.min(x, 240))}px`;
+    thread.style.top = `${Math.max(56, y)}px`;
+
+    const head = el(thread, "div", "comment-thread-head");
+    const quote = el(head, "span", "comment-anchor");
+    quote.textContent = anchor.length > 60 ? `${anchor.slice(0, 57)}…` : anchor;
+    const close = el(head, "button", "comment-close") as HTMLButtonElement;
+    close.type = "button";
+    name(close, "Close the comment");
+    close.textContent = "✕";
+    close.addEventListener("click", () => this.closeCommentThread(entry));
+
+    const list = el(thread, "div", "comment-list");
+    const status = el(thread, "p", "comment-status");
+    status.hidden = true;
+    const box = el(thread, "textarea", "comment-input");
+    box.placeholder = "Ask about these words…";
+    const actions = el(thread, "div", "comment-actions");
+    const send = el(actions, "button", "comment-send") as HTMLButtonElement;
+    send.type = "button";
+    send.textContent = `Send to ${harness}`;
+
+    const entry: { id: string; el: HTMLElement; seen: Set<string> } = { id: "", el: thread, seen: new Set<string>() };
+    this.threads.push(entry);
+
+    const asked = async (): Promise<void> => {
+      const body = box.value.trim();
+      const dep = this.deps.sendComment;
+      if (dep === undefined) {
+        status.hidden = false;
+        status.textContent = "Nothing can be asked to from here.";
+        return;
+      }
+      let id: string;
+      try {
+        id = await dep({ document: document_, anchor, body });
+      } catch (fault) {
+        status.hidden = false;
+        status.textContent = String(fault instanceof Error ? fault.message : fault);
+        return;
+      }
+      entry.id = id;
+      const mine = el(list, "p", "comment-me");
+      mine.textContent = body.length > 0 ? body : `(a question about "${anchor}")`;
+      box.value = "";
+      status.hidden = false;
+      status.textContent = "Waiting for an answer…";
+      this.watchThreads();
+    };
+    send.addEventListener("click", () => void asked());
+    box.addEventListener("keydown", (event) => {
+      if ((event as { key?: string }).key === "Enter" && !(event as KeyboardEvent).shiftKey) {
+        (event as KeyboardEvent).preventDefault();
+        void asked();
+      }
+    });
+    box.focus();
+  }
+
+  /** Close takes the thread off the screen and its records off the board together. */
+  private closeCommentThread(entry: { id: string; el: HTMLElement; seen: Set<string> }): void {
+    const at = this.threads.indexOf(entry);
+    if (at >= 0) this.threads.splice(at, 1);
+    entry.el.remove();
+    if (entry.id.length > 0) {
+      void this.deps.dropComment?.(entry.id).catch(() => undefined);
+    }
+    if (this.threads.length === 0) this.stopThreadWatch();
+  }
+
+  /** One timer asks every open thread for what arrived since it was last seen. */
+  private watchThreads(): void {
+    if (this.threadTimer !== undefined || this.deps.fetchReplies === undefined) return;
+    const every = this.deps.commentPollIntervalMs ?? 2500;
+    this.threadTimer = setInterval(() => void this.askForAnswers(), every);
+  }
+
+  private stopThreadWatch(): void {
+    if (this.threadTimer !== undefined) clearInterval(this.threadTimer);
+    this.threadTimer = undefined;
+  }
+
+  private async askForAnswers(): Promise<void> {
+    const waiting = this.threads.filter((thread) => thread.id.length > 0);
+    if (waiting.length === 0 || this.deps.fetchReplies === undefined) return;
+    let replies: readonly CommentReplyView[];
+    try {
+      replies = await this.deps.fetchReplies(waiting.map((thread) => thread.id));
+    } catch {
+      return; // The question stays standing; the next tick asks again.
+    }
+    for (const reply of replies) {
+      const thread = this.threads.find((candidate) => candidate.id === reply.commentId);
+      if (thread === undefined || thread.seen.has(reply.text)) continue;
+      thread.seen.add(reply.text);
+      const list = thread.el.querySelector(".comment-list");
+      if (list === null) continue;
+      const bubble = globalThis.document.createElement("p");
+      bubble.className = "comment-harness";
+      bubble.textContent = reply.text;
+      list.appendChild(bubble);
+      const status = thread.el.querySelector(".comment-status");
+      if (status !== null) status.textContent = "Answered — keep asking below.";
+    }
+  }
+
   /** Take the editor down, and with it the document it was holding. */
   /**
    * The palette answers to the caret as well as to a press: typing bold around a word should light
@@ -1266,6 +1447,14 @@ export class Shell {
    * of which lands on a document that was already open.
    */
   private wireDocument(): void {
+    // Placement listens on the page, capturing, in both modes: a comment is asked of words in
+    // their rendered form in view and their typed form in edit, and a listener that misses half
+    // the document would be a half-door. Anything raised inside a thread's own box is the box's.
+    const page = globalThis.document;
+    page.addEventListener("mouseup", (event) => this.placedOrDragged(event));
+    page.addEventListener("keydown", (event) => {
+      if ((event as { key?: string }).key === "Escape" && this.commenting) this.toggleCommentMode();
+    });
     this.elements["document"]?.addEventListener("click", (event) => {
       // Asked of the target rather than of a class taken from `globalThis`. The classes a node
       // answers to are the ones its own document installed, and a test's jsdom installs
@@ -1329,20 +1518,22 @@ export class Shell {
     if (panel) panel.hidden = !panel.hidden;
   }
 
-  /** The comment affordance exists but does nothing yet: T19 is undecided. */
   /**
-   * Show or hide the pins on the document being read.
+   * The comment door: one click arms placement, and the next words clicked or dragged become a
+   * thread.
    *
-   * The button is named for what a click will do, the way the mode button is: a control called
-   * "Comment" while it is showing the comments reads as a label rather than as a way out.
+   * The control is named for what a click will do, the way the mode button is — and what it does
+   * now is arm: a cursor that knows it is being pointed at comments, and a box per selection.
+   * Pins keep their own life elsewhere; this door belongs to threads.
    */
-  private startComment(): void {
+  private toggleCommentMode(): void {
+    this.commenting = !this.commenting;
     const control = this.elements["comment"];
-    if (control === undefined) return;
-    const shown = this.pins.toggle();
-    name(control, shown ? "Hide the pins on this document" : "Show the pins on this document");
-    control.setAttribute("aria-pressed", shown ? "true" : "false");
-    this.drawPins();
+    if (control !== undefined) {
+      name(control, this.commenting ? "Stop adding comments" : "Add a comment");
+      control.setAttribute("aria-pressed", this.commenting ? "true" : "false");
+    }
+    this.elements["document"]?.setAttribute("data-comment-mode", this.commenting ? "on" : "off");
   }
 
   private drawPins(): void {
