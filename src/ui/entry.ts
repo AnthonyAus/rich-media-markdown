@@ -144,9 +144,12 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
 
   let unsaved = false;
   // What the mounting call asked for, waited for with a bound: the host says it once, whenever
-  // it feels like, and a View that gambles on the timing opens elsewhere on the unlucky day.
+  // it feels like, and a View that gambles on the timing opens elsewhere on the unlucky day. The
+  // bound is generous because the words travel far — page, proxy, nested frame, RPC back — and a
+  // patience measured in milliseconds loses to a chain measured in hops. A host that will never
+  // say anything costs one bounded pause at boot, and nothing after.
   const mountPathOf = async (): Promise<string | undefined> => {
-    const said = await bridge.settleMount(750);
+    const said = await bridge.settleMount(4000);
     const asked = said?.["path"];
     return typeof asked === "string" && asked.length > 0 ? asked : undefined;
   };
