@@ -73,8 +73,10 @@ describe("the menu and the form", () => {
   /** What jsdom calls a selection: a range over the words. */
   const highlight = (host: HTMLElement, text: string): void => {
     const paragraph = host.querySelector("p")!;
-    const node = globalThis.document.createTextNode(text);
-    paragraph.appendChild(node);
+    // The same words highlighted twice are selected twice, not written twice.
+    const node =
+      Array.from(paragraph.childNodes).find((child) => child.textContent === text) ??
+      paragraph.appendChild(globalThis.document.createTextNode(text));
     const selection = globalThis.getSelection()!;
     const range = globalThis.document.createRange();
     range.setStart(node, 0);
@@ -89,9 +91,11 @@ describe("the menu and the form", () => {
     const menu = host.querySelector<HTMLElement>(".concept-menu")!;
     expect(menu.hidden).toBe(true);
 
-    host.querySelector(".document-view")!.dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, clientX: 40, clientY: 90 }),
-    );
+    // Cancelable because a real contextmenu is: only a cancelable event can be answered by us.
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 90 });
+    host.querySelector(".document-view")!.dispatchEvent(event);
+    // The proof the OS was not left to answer: a right-click that goes unanswered is Look Up's.
+    expect(event.defaultPrevented).toBe(true);
     expect(menu.hidden).toBe(false);
     expect(menu.querySelector(".concept-menu-item")!.textContent).toBe("Add concept");
     // Drawn where the click was, not somewhere near it.
@@ -99,11 +103,18 @@ describe("the menu and the form", () => {
     expect(menu.style.top).toBe("90px");
   });
 
-  it("offers nothing over a document with nothing highlighted", async () => {
+  it("answers a right-click over nothing highlighted with what to do next", async () => {
     const { host } = await shellOver("# T\n\nword\n");
     globalThis.getSelection()!.removeAllRanges();
-    host.querySelector(".document-view")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    expect(host.querySelector<HTMLElement>(".concept-menu")!.hidden).toBe(true);
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    host.querySelector(".document-view")!.dispatchEvent(event);
+    // Answered by us and not by the operating system: Look Up waits for a right-click no one took.
+    expect(event.defaultPrevented).toBe(true);
+    const menu = host.querySelector<HTMLElement>(".concept-menu")!;
+    expect(menu.hidden).toBe(false);
+    const entry = host.querySelector<HTMLButtonElement>(".concept-menu-item")!;
+    expect(entry.textContent).toBe("Highlight words first");
+    expect(entry.disabled).toBe(true);
   });
 
   it("asks for a description in the words the box is for, and names where it goes", async () => {
@@ -139,7 +150,9 @@ describe("the menu and the form", () => {
   it("closes on Escape, and by its own close mark", async () => {
     const { host } = await shellOver("# T\n\nword\n");
     highlight(host, "word");
-    host.querySelector(".document-view")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    const opened = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    host.querySelector(".document-view")!.dispatchEvent(opened);
+    expect(opened.defaultPrevented).toBe(true);
     host.querySelector<HTMLElement>(".concept-menu-item")!.click();
     expect(host.querySelector(".concept-overlay")).not.toBeNull();
 
@@ -147,7 +160,12 @@ describe("the menu and the form", () => {
     dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape" }));
     expect(host.querySelector(".concept-overlay")).toBeNull();
 
-    host.querySelector(".document-view")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    // Selected again: asking for a concept gave the form focus, and focus leaves the words
+    // unselected — in a real card exactly as here.
+    highlight(host, "word");
+    const reopened = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    host.querySelector(".document-view")!.dispatchEvent(reopened);
+    expect(reopened.defaultPrevented).toBe(true);
     host.querySelector<HTMLElement>(".concept-menu-item")!.click();
     host.querySelector<HTMLElement>(".concept-close")!.click();
     expect(host.querySelector(".concept-overlay")).toBeNull();

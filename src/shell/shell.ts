@@ -394,13 +394,32 @@ export class Shell {
         const target = event.target as Node | null;
         // A right-click on the menu itself is the menu's business.
         if (target !== null && menu.contains(target)) return;
+        const pane = this.elements["document"];
+        const overPane = pane !== undefined && target !== null && pane.contains(target);
+        // Answered before anyone else can answer it. Over the document the reply is ours whatever
+        // the selection holds: a menu that waits for a selection that never comes leaves the OS to
+        // answer instead, and Look Up arrives over the top of the card.
+        if (overPane) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
         const selection = globalThis.getSelection();
         const text = selection?.toString() ?? "";
-        if (text.trim().length === 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.selection = { text, from: this.currentDocument ?? "" };
         const point = event as unknown as { clientX: number; clientY: number };
+        if (text.trim().length === 0) {
+          // An empty state that says nothing reads as a broken menu; one that says what to do next
+          // is an answer of its own. Only over the pane: elsewhere the OS still answers.
+          if (!overPane) return;
+          item.disabled = true;
+          item.textContent = "Highlight words first";
+          menu.style.top = `${point.clientY}px`;
+          menu.style.left = `${point.clientX}px`;
+          menu.hidden = false;
+          return;
+        }
+        item.disabled = false;
+        item.textContent = "Add concept";
+        this.selection = { text, from: this.currentDocument ?? "" };
         menu.style.top = `${point.clientY}px`;
         menu.style.left = `${point.clientX}px`;
         menu.hidden = false;
