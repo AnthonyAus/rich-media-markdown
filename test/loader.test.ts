@@ -9,7 +9,7 @@ const FIXTURE = path.join(import.meta.dirname, "fixtures", "fake-app-server.mjs"
 
 const CONFIGURATION: Configuration = {
   servers: {
-    "fake-app": { kind: "command", command: process.execPath, args: [FIXTURE], env: {}, cwd: undefined },
+    "fake-app": { kind: "command", command: process.execPath, args: [FIXTURE], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false },
   },
   mappings: { d2: [{ uri: "ui://fake/viewer.html", server: "fake-app" }] },
 };
@@ -65,7 +65,7 @@ describe("an app from another server, onto our origin", () => {
     const loaded = await new AppLoader({
       pool,
       previews,
-      declared: () => ({ connectDomains: ["https://api.example"] }),
+      declared: async () => ({ connectDomains: ["https://api.example"] }),
     }).load({ uri: "ui://fake/viewer.html", server: "fake-app" });
 
     expect(loaded.policy).toContain("connect-src https://api.example");
@@ -86,4 +86,25 @@ describe("an app from another server, onto our origin", () => {
     // One server, one process.
     expect(pool.connectedServers).toEqual(["fake-app"]);
   }, 30000);
+});
+
+describe("A permission a server was given in its own entry reaches the frame it serves", () => {
+  const candidate = { uri: "ui://fake/viewer.html", server: "fake-app" };
+
+  it("is asked for, arrives on the document, and is absent when nobody asked", async () => {
+    previews = new PreviewsOrigin();
+    await previews.start();
+    pool = new ServerPool({ configuration: () => CONFIGURATION });
+
+    const quiet = await new AppLoader({ pool, previews }).load(candidate);
+    const policyWithout = await fetch(quiet.url).then((r) => r.headers.get("content-security-policy"))!;
+    expect(policyWithout).not.toContain("allow-same-origin");
+
+    const asked = await new AppLoader({ pool, previews, sameOrigin: () => true }).load(candidate);
+    const policyWith = await fetch(new URL(asked.url).origin + new URL(asked.url).pathname)
+      .then((r) => r.headers.get("content-security-policy"))!;
+    // The setting says the frame keeps its own origin, which is only worth doing if it does — measured here
+    // rather than assumed from the code that passes it along.
+    expect(policyWith).toContain("sandbox allow-scripts allow-same-origin");
+  });
 });
