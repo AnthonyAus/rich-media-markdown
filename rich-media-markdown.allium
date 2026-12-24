@@ -16,10 +16,9 @@
 --   - Event Bus: publication, routing within a document, declared arguments
 --   - Edit Mode, editing locks, saving with the staleness check
 --   - Offers and comment threads: records that wait beside the documents
+--   - OKF collections: a directory holding an index.md is a collection
 --
 -- Excludes:
---   - Vim Mode keyboard ergonomics (interface affordance, not domain behaviour)
---   - The Dashboard variant (a document-shaped shell over the same mechanisms)
 --   - CSP construction and asset serving internals (Host policy mechanics)
 --   - Preview origin process management (incrastructure of mounting)
 
@@ -125,7 +124,6 @@ entity Codeblock {
     language: String
     meta: String                        -- the info string after the language
     source: String
-    preference: Candidate?              -- the Active Codeblock App this block settled on
 }
 
 entity Grant {
@@ -245,8 +243,18 @@ rule ListADirectoryOfTheSpace {
 
     @guidance
         -- Directories come first, then entries by name; each is marked whether it is
-        -- a directory or a Document. The listing has no notion of what is not a
-        -- document: whatever the Space's owner put in it is listed. See open question.
+        -- a directory or a Document. A directory whose index.md exists is an OKF
+        -- collection, and a reference to it resolves to that collection's index.
+}
+
+rule StateWhenADirectoryHoldsNoDocuments {
+    when: ListingAsked(directory)
+    requires: directory_holds_no_documents(directory)
+    ensures: EmptinessStated(directory)
+
+    @guidance
+        -- Decided: a directory with no Markdown files in it is stated as such, without
+        -- trying to show it. Nothing is invented to fill the screen.
 }
 
 rule ResolveAReferenceWrittenInsideADocument {
@@ -256,8 +264,9 @@ rule ResolveAReferenceWrittenInsideADocument {
     @guidance
         -- One rule, two ways in: a tool takes a relative reference and following a
         -- link inside a rendered document does the same thing. A directory selects
-        -- index.md in it. Links are never followed, including the last name of a path
-        -- about to be read.
+        -- index.md in it — a directory holding an index.md is an OKF collection.
+        -- Links are never followed, including the last name of a path about to be
+        -- read.
 }
 
 rule RefuseAReferenceThatLeavesTheSpace {
@@ -297,26 +306,31 @@ rule RefuseSecretInSpaceConfiguration {
 
 -- Choosing the Active Codeblock App
 
-rule FirstCandidateByDefault {
-    when: CodeblockAskedWithoutPreference(codeblock)
-    ensures: codeblock.preference = first_candidate(codeblock.language)
+rule UnnamedBlocksStayCodeFences {
+    when: CodeblockAskedWithoutAppName(codeblock)
+    ensures: CodeblockShownAsFence(codeblock)
 
     @guidance
-        -- The named candidate or the first its language offers: one rule, in one place,
-        -- because two implementations of "which app is this?" is how a card ends up
-        -- mounting something other than what the block asked for.
+        -- Decided: with no app= token a block falls back to Milkdown's own code-fence
+        -- rendering — the source, shown as source. Intended behaviour, not yet
+        -- implemented: today's code picks the first candidate for the language, and
+        -- that picking is technical debt to retire when the fallback lands. One rule,
+        -- in one place: two implementations of "which app is this?" is how a card ends
+        -- up mounting something other than what the block asked for.
 }
 
 rule NamedAppMatchesExactly {
     when: AppNamedInMeta(codeblock, name)
     requires: named_app_exists_among(name, codeblock.language)
-    ensures: codeblock.preference = named_candidate(name, codeblock.language)
+    for card in Card where card.codeblock = codeblock:
+        ensures: card.active_app = named_candidate(name, codeblock.language)
 }
 
 rule ServerTokenChoosesTheFirstItServes {
     when: AppUnmatchedButServerNamed(codeblock, server_name)
     requires: candidate_served_by_exists(server_name, codeblock.language)
-    ensures: codeblock.preference = first_candidate_served_by(server_name, codeblock.language)
+    for card in Card where card.codeblock = codeblock:
+        ensures: card.active_app = first_candidate_served_by(server_name, codeblock.language)
 }
 
 rule UnmatchedNameChoosesNothing {
@@ -342,8 +356,9 @@ rule AskConsentOncePerServer {
     @guidance
         -- Asked whether an app from a given server may run, not once per app: asking
         -- again for the second diagram from an approved server is a tax on the thing
-        -- being protected. How long the answer is remembered is undecided; today it
-        -- lasts as long as the ledger lives. See open question.
+        -- being protected. Decided: the answer is remembered for the session's life
+        -- and never longer; recording a longer-lived consent is a decision made
+        -- against.
 }
 
 rule RecordConsentGranted {
@@ -678,14 +693,9 @@ surface AppFrame {
         -- composer and no further. An app never sends a turn in the person's chat.
 }
 
--- ============ Open questions ============
+-- ============ Deferred ============
 
-open question "How long should a server's consent live? The ledger remembers for as long as it lives — the document's session and no further — and recording a longer-lived consent is a decision nobody has made."
+-- Being built now; acknowledged and scoped for later rather than excluded.
 
-open question "Should the listing decline to show what it can never serve? Pointed at a repository it returned build and dependency directories; neither is the code misbehaving, but no spec says a Space excludes them."
-
-open question "Where does a Codeblock Preference live? GLOSSARY.md keeps it in the document itself, but the running toggle belongs to the card: not written back, not shared with another block of the same language, and gone when the document goes. The two must reconcile."
-
-open question "Confirm the amendment that a chat host calling save_document writes through the same checked path as the person's session, with the staleness check keeping that honest."
-
-open question "Should Vim Mode and the Dashboard variant ever be specified here, or do they stay interface detail forever?"
+deferred VimMode.motions    -- see: src/shell/vim/
+deferred Dashboard.canvas    -- see: openspec/changes/add-dashboard-canvas

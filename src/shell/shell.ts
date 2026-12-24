@@ -1147,17 +1147,28 @@ export class Shell {
 
   /** The substitutions themselves: where each stands and what replaces it. Matches never cross blocks. */
   private planSubstitution(source: string, command: SubstituteCommand): FlatEdit[] | string {
-    const hits = findMatches(source, compilePattern(command.pattern, command.ignoreCase));
+    const compiled = compilePattern(command.pattern, command.ignoreCase);
+    if (compiled.error !== undefined || compiled.regex === undefined) return compiled.error ?? "the pattern stands nowhere";
+    const regex = new RegExp(compiled.regex.source, compiled.regex.flags);
     const edits: FlatEdit[] = [];
     const touchedLines = new Set<number>();
-    for (const hit of hits) {
-      const line = source.slice(0, hit.start).split("\n").length;
+    for (let match = regex.exec(source); match !== null; match = regex.exec(source)) {
+      const start = match.index;
+      if (match[0] === "") {
+        // A zero-width match still stands somewhere — a dollar sign names each line's end — so
+        // it inserts its text right there; the engine is nudged past the spot so the walk moves.
+        edits.push({ start, end: start, text: expandReplacement(command.replacement, "", []) });
+        regex.lastIndex = start + 1;
+        continue;
+      }
+      const end = start + match[0].length;
+      const line = source.slice(0, start).split("\n").length;
       if (!command.global && touchedLines.has(line)) continue;
       touchedLines.add(line);
       edits.push({
-        start: hit.start,
-        end: hit.end,
-        text: expandReplacement(command.replacement, source.slice(hit.start, hit.end)),
+        start,
+        end,
+        text: expandReplacement(command.replacement, match[0], match.slice(1).map((group) => group ?? "")),
       });
     }
     if (edits.length === 0) return "no match stands there";

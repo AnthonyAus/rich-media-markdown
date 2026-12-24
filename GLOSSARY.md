@@ -32,8 +32,8 @@ to render it.
 _Avoid_: selected app, current renderer
 
 **Codeblock Preference**
-The record of a **Codeblock**'s **Active Codeblock App**, kept in the document itself
-rather than beside it.
+The record of a **Codeblock**'s **Active Codeblock App**, kept with the card that
+renders the **Codeblock** and never written back into the document.
 _Avoid_: setting, config entry, sticky state
 
 **Codeblock Meta**

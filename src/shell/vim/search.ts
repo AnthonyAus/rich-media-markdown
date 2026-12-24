@@ -26,7 +26,8 @@ export function compilePattern(pattern: string, ignoreCase = false): Compiled {
     return { error: "a pattern cannot cross a line" };
   }
   try {
-    return { regex: new RegExp(pattern, ignoreCase ? "gi" : "g") };
+    // Anchors mean what they mean in vim: the end of every line, not the end of the string.
+    return { regex: new RegExp(pattern, ignoreCase ? "gmi" : "gm") };
   } catch (fault) {
     const why = fault instanceof Error ? fault.message : String(fault);
     return { error: `the pattern is not valid: ${why}` };
@@ -118,17 +119,26 @@ export function parseSubstitute(name: string): { command?: SubstituteCommand; er
  * else is copied as typed. Vim's `\n` and friends are not carried: patterns cannot cross lines,
  * so neither can their replacements.
  */
-export function expandReplacement(template: string, match: string): string {
+export function expandReplacement(template: string, match: string, groups: readonly string[] = []): string {
   let out = "";
   for (let i = 0; i < template.length; i += 1) {
     const char = template[i]!;
     if (char === "\\" && i + 1 < template.length) {
       const next = template[i + 1]!;
-      if (next === "&" || next === "\\") {
+      if (/[1-9]/.test(next)) {
+        // Vim's \\1 stands for the first captured group; absent groups stand for nothing.
+        out += groups[Number(next) - 1] ?? "";
+      } else if (next === "&" || next === "\\") {
         out += next;
       } else {
         out += `\\${next}`;
       }
+      i += 1;
+      continue;
+    }
+    if (char === "$" && i + 1 < template.length && /[1-9]/.test(template[i + 1]!)) {
+      // Dollar-and-digit reads the group too, the way pcre-mode readers write it.
+      out += groups[Number(template[i + 1]) - 1] ?? "";
       i += 1;
       continue;
     }

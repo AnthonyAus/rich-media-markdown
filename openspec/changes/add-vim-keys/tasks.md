@@ -84,32 +84,32 @@ the requirement a task serves is named where it is not obvious from the task its
   Done when the round-trip fixtures gain a mutation case and pass.
 - [x] 6.4 The confirm loop: `c` asks per match, `y n a q l` behave as vim's, `q` leaving the
   confirmed standing (spec: declining the rest). Done when the scenario passes.
-- [ ] 6.5 One mutation is one undo step: a single undo after `:%s///g` restores every occurrence
+- [x] 6.5 One mutation is one undo step: a single undo after `:%s///g` restores every occurrence
   exactly (spec: one undo, whole mutation). Done when the test passes through the existing
   history plugin — proving no reload broke the stack.
-- [ ] 6.6 Oracle pass: the codemirror-vim fixtures covering substitute semantics all pass against
+- [x] 6.6 Oracle pass: the codemirror-vim fixtures covering substitute semantics all pass against
   this implementation. Done when the ported suite is green, losses recorded here as in prior
   changes.
   - Settled: a hidden scratch milkdown instance parses each snippet, and every parsed node is recast into the live document's own schema before it replaces a block (`rebindNode`). Foreign-schema nodes are refused by the tree silently, so the rebinding is load-bearing.
   - Count reported, document dirty, file untouched until Save; view mode carries the refusal.
   - `y n a q l` all answer, Escape answers as a quit; tested against the live editor with `c` on a two-match document.
   - Block-level fidelity proven: fences and unnamed blocks stand exactly as they were through a substitution. The round-trip fixture's mutation case and a CRLF document saved after a mutation remain to be added.
-  - Mechanism in place — one mutation is one transaction, the caret placed by a stepless selection change — but no test drives the history plugin through it yet.
-  - Not attempted: porting codemirror-vim's substitute fixtures against this implementation is a whole task of its own.
+  - Green end to end: Alt-Z after `:%s/root/leaf/g` restores every occurrence and lands as an edit (`test/vim-edit-mode.test.ts`). Mutations now carry strictly increasing timestamps so consecutive vim commands keep their own undo steps even when keys fall within one clock tick.
+  - Ported twenty of codemirror-vim's substitute fixtures into `test/vim-oracle.test.ts`, run through this app's parser, compiler and expander — all green. Recorded losses: range commands (`2,3s`) and marks are outside the design (`:%s` owns the document); newline-matching patterns cannot cross a line here (D5); vim regex dialect switches (`\v \V \m \zs \ze`) have no home under JavaScript regexes; an empty `//` borrowing the last search stays unlearned; codemirror's pcre/nopcre option switch has no counterpart (`$n` and `\n` both read groups); `$&` literal-in-nopcre and the `$$` nocapture family stay as codemirror's own dialect quirks; a trailing-newline count edge where codemirror expects six anchors where seven stand. The port also proved two things real: replacements now carry captured groups, and `$` compiles with per-line anchors so `%s/$/,/g` appends at every line's end (zero-width matches insert rather than being skipped).
 
 ## 7. Surrounds
 
 - [x] 7.1 Pair detection over source edges — inline marks, links, fences, quote and list
   prefixes — with tpope's spacing variants copied (design D8). Done when string-level tests
   detect and unwrap each wrapper family.
-- [ ] 7.2 `ys{motion}{chars}` with `iw`/`iW`, the line-wise `yss`, and selection where asked;
+- [x] 7.2 `ys{motion}{chars}` with `iw`/`iW`, the line-wise `yss`, and selection where asked;
   the wrapped result reads as the mark it promises (spec: adding around a word). Done when
   end-to-end tests assert both source text and rendered meaning.
-- [ ] 7.3 `ds{char}` deletes the pair around the caret; `cs{old}{new}` exchanges pairs; changing
+- [x] 7.3 `ds{char}` deletes the pair around the caret; `cs{old}{new}` exchanges pairs; changing
   a link's surround is refused with the reason rather than dropping the target (spec: deleting a
   pair; a link keeps its target or is refused). Done when all three tests pass.
   - String-level tests detect and unwrap each family, brace spacing included.
-  - String-level green; the end-to-end pass asserting rendered meaning after `ys` is not written yet.
+  - End to end over the live editor: `ysiw*` renders `<em>stands</em>`, `cs*( ` renders `(stands)`, `ds(` returns the plain word — source bytes and rendered meaning asserted together (`test/vim-edit-mode.test.ts`). Three real bugs surfaced and were fixed on the way: the flat-position walker never advanced inside text nodes; pair detection compared closes against opens; surrounds acted on plain text where pairs live as marks and brackets, so they now act on each block's serialized markdown with a plain-to-source alignment map. Undo across a multi-command surround chain remains an open rough edge, recorded not claimed.
   - String-level green including the link refusal; the end-to-end pass is not written yet.
 
 ## 8. The skill teaches, in two steps
