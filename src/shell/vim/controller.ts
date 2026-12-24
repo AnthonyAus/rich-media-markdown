@@ -29,6 +29,9 @@ export interface VimDeps {
   readonly modeButton: () => HTMLElement | undefined;
   /** What each keystroke means, resolved at the moment it is pressed. */
   readonly actions: () => VimActions;
+  /** Said once whenever the mode comes down, however it came down: the shell's search marks
+   *  belong to the mode, and they leave with it. */
+  readonly onLeave?: (() => void) | undefined;
 }
 
 const CHORD_KEY = "/";
@@ -138,6 +141,7 @@ export class VimController {
     const back =
       held !== undefined && held.isConnected ? held : this.deps.modeButton();
     back?.focus();
+    this.deps.onLeave?.();
   }
 
   /** Echo the bar: a status shown by an action wins until the next keystroke. */

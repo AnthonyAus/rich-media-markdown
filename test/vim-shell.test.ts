@@ -132,6 +132,15 @@ describe("the vim-entry bar", () => {
     expect(dom.window.document.querySelectorAll("mark.vim-match").length).toBeGreaterThanOrEqual(1);
   });
 
+  it("takes every mark down when the mode comes down", () => {
+    chord();
+    press("/", "o", "Enter");
+    const stood = dom.window.document.querySelectorAll("mark.vim-match").length;
+    expect(stood).toBeGreaterThan(0);
+    key({ key: "Escape" });
+    expect(dom.window.document.querySelectorAll("mark.vim-match")).toHaveLength(0);
+  });
+
   it("travels the matches by key and by the bar's own icons", async () => {
     chord();
     press("/", "o", "Enter");

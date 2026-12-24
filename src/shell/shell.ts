@@ -438,6 +438,7 @@ export class Shell {
           run: (intent: VimIntent) => this.runVim(intent),
           notice: (text) => this.showNotice(text),
         }),
+        onLeave: () => this.dropVimSearch(),
       });
       this.vim.install();
     }
@@ -1311,6 +1312,10 @@ export class Shell {
   }
 
   private dropVimSearch(): void {
+    // The marks are only eyes over a document that may already have moved on: unwrapped here, and
+    // emptying of hits leaves both surfaces exactly as the plain text reads.
+    this.editor?.vim().highlight([], -1);
+    this.vimViewIndex?.highlight([]);
     this.vimHits = [];
     this.vimActiveHit = -1;
     this.vimCompiled = undefined;
