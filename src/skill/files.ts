@@ -313,8 +313,9 @@ Counts prefix motions: \`3j\` walks three blocks down.
 
 \`/pattern\` searches forward, \`?pattern\` backward; patterns are JavaScript regular expressions
 that cannot cross a line. Matches are marked where they stand, and \`n\` / \`N\` travel them with
-wraparound — the bar's own previous/next icons do the same by pointer. The bar reports where you
-stand as \`3 of 17\`.
+wraparound — the bar's own previous/next icons do the same by pointer. A line directly under the
+bar reports where you stand as \`3 of 17\`, so the bar itself never loses its label while
+an answer stands below it.
 
 \`:%s/from/to/\` replaces the first match on each line; add \`g\` for every match, \`c\` to be asked
 about each one (\`y\` yes, \`n\` no, \`a\` all, \`q\` quit). Delimiters may be \`/@#%\`. Substitutions

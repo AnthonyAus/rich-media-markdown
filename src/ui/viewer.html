@@ -93,6 +93,18 @@
     .vim-prev:hover,
     .vim-next:hover { background: #e8e8e8 }
 
+    .vim-banner {
+      flex-basis: 100%;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: .72rem;
+      letter-spacing: .05em;
+      color: color-mix(in srgb, currentColor 72%, transparent);
+      padding-block-start: .15rem;
+      min-height: 1em;
+    }
+
+    .vim-banner[hidden] { display: none; }
+
     /* Search marks in both surfaces: every match tinted, the one travel stands on brighter. */
     mark.vim-match { background: #fff3b0; border-radius: 2px; }
     mark.vim-match.vim-match-active,

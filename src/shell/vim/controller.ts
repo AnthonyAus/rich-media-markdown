@@ -40,6 +40,7 @@ export class VimController {
   private readonly parser = new VimParser();
   private row?: HTMLElement | undefined;
   private field?: HTMLInputElement | undefined;
+  private banner?: HTMLElement | undefined;
   private previousFocus?: HTMLElement | undefined;
   private status?: string | undefined;
   private routerInstalled = false;
@@ -80,9 +81,17 @@ export class VimController {
       });
       row.appendChild(control);
     }
+    // A second line under the row carries what the mode says — a match count, a refusal — so
+    // the bar itself keeps saying what it is: VIM, or whatever has been typed into it.
+    const banner = globalThis.document.createElement("div") as HTMLElement;
+    banner.className = "vim-banner";
+    banner.hidden = true;
+    banner.setAttribute("aria-live", "polite");
     bar.appendChild(row);
+    bar.appendChild(banner);
     this.row = row;
     this.field = field;
+    this.banner = banner;
 
     globalThis.document.addEventListener("keydown", this.onChord, true);
   }
@@ -95,6 +104,8 @@ export class VimController {
     this.row?.remove();
     this.row = undefined;
     this.field = undefined;
+    this.banner?.remove();
+    this.banner = undefined;
   }
 
   private readonly onChord = (event: Event): void => {
@@ -141,13 +152,22 @@ export class VimController {
     const back =
       held !== undefined && held.isConnected ? held : this.deps.modeButton();
     back?.focus();
+    this.echo(); // the banner goes down with the row; nothing said outlives the mode
     this.deps.onLeave?.();
   }
 
-  /** Echo the bar: a status shown by an action wins until the next keystroke. */
+  /** Echo the bar: the field keeps the mode's own label, the banner below carries any answer. */
   echo(): void {
     if (!this.field) return;
-    this.field.value = this.status ?? this.parser.label();
+    this.field.value = this.parser.label();
+    if (this.banner === undefined) return;
+    if (this.status === undefined) {
+      this.banner.textContent = "";
+      this.banner.hidden = true;
+      return;
+    }
+    this.banner.textContent = this.status;
+    this.banner.hidden = false;
   }
 
   /** Give the bar a temporary ear: return true to say "this key was answered here". */
@@ -163,6 +183,7 @@ export class VimController {
 
   clearStatus(): void {
     this.status = undefined;
+    this.echo();
   }
 
   private installRouter(): void {

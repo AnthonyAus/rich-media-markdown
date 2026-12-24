@@ -75,6 +75,7 @@ const settle = async (times = 8): Promise<void> => {
 
 const bar = () => dom.window.document.querySelector<HTMLElement>(".vim-bar");
 const field = () => dom.window.document.querySelector<HTMLInputElement>(".vim-field");
+const banner = () => dom.window.document.querySelector<HTMLElement>(".vim-banner");
 
 describe("the vim-entry bar", () => {
   let shell: Shell;
@@ -128,7 +129,10 @@ describe("the vim-entry bar", () => {
   it("searches the document being read and counts the matches", async () => {
     chord();
     press("/", "R", "o", "o", "t", "Enter");
-    expect(field()!.value).toMatch(/1 of 1|of 1/);
+    expect(banner()!.textContent).toMatch(/1 of 1|of 1/);
+    // The bar keeps saying what it is: the count stands below it, never over its label.
+    expect(field()!.value).toBe("VIM");
+    expect(banner()!.hidden).toBe(false);
     expect(dom.window.document.querySelectorAll("mark.vim-match").length).toBeGreaterThanOrEqual(1);
   });
 
@@ -144,19 +148,18 @@ describe("the vim-entry bar", () => {
   it("travels the matches by key and by the bar's own icons", async () => {
     chord();
     press("/", "o", "Enter");
-    const first = field()!.value;
-    expect(first).toMatch(/1 of/);
+    expect(banner()!.textContent).toMatch(/1 of/);
     press("n");
-    expect(field()!.value).toMatch(/2 of/);
+    expect(banner()!.textContent).toMatch(/2 of/);
     const next = dom.window.document.querySelector<HTMLElement>(".vim-next")!;
     next.click();
-    expect(field()!.value).toMatch(/3 of/);
+    expect(banner()!.textContent).toMatch(/3 of/);
   });
 
   it("says so when a match does not stand there", () => {
     chord();
     press("/", "z", "z", "z", "Enter");
-    expect(field()!.value).toMatch(/no such match/);
+    expect(banner()!.textContent).toMatch(/no such match/);
   });
 
   it("toggles the contents with :toc and refuses what it does not know", () => {
@@ -164,16 +167,16 @@ describe("the vim-entry bar", () => {
     press(":", "t", "o", "c", "Enter");
     expect((dom.window.document.querySelector(".toc-panel") as HTMLElement).hidden).toBe(false);
     press(":", "b", "o", "g", "u", "s", "Enter");
-    expect(field()!.value).toMatch(/not known/);
+    expect(banner()!.textContent).toMatch(/not known/);
   });
 
   it("refuses to change a document while it is only being read", () => {
     chord();
     press("y", "s", "i", "w", "x");
-    expect(field()!.value).toMatch(/Edit/);
+    expect(banner()!.textContent).toMatch(/Edit/);
     // Substitutions refuse the same way, carrying the same reason.
     press(":", "%", "s", "/", "a", "/", "b", "/", "g", "Enter");
-    expect(field()!.value).toMatch(/Edit/);
+    expect(banner()!.textContent).toMatch(/Edit/);
   });
 
   it("leaves the mode when another document is opened", async () => {

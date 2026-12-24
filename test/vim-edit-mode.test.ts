@@ -83,6 +83,7 @@ const waitReady = async (): Promise<void> => {
   throw new Error("the editor never woke");
 };
 const field = () => dom.window.document.querySelector<HTMLInputElement>(".vim-field");
+const banner = () => dom.window.document.querySelector<HTMLElement>(".vim-banner");
 
 describe("vim over the rich editor", () => {
   let shell: Shell;
@@ -104,7 +105,7 @@ describe("vim over the rich editor", () => {
   it("searches the model itself and marks every match", async () => {
     chord();
     press("/", "r", "o", "o", "t", "Enter");
-    expect(field()!.value).toMatch(/of 2/);
+    expect(banner()!.textContent).toMatch(/of 2/);
     // The milkdown view carries its own decorations: matches stand out in the document itself.
     expect(dom.window.document.querySelectorAll(".vim-match").length).toBeGreaterThanOrEqual(1);
   });
@@ -113,16 +114,16 @@ describe("vim over the rich editor", () => {
     chord();
     press("/", "r", "o", "o", "t", "Enter");
     press("n");
-    expect(field()!.value).toMatch(/2 of 2/);
+    expect(banner()!.textContent).toMatch(/2 of 2/);
     press("N");
-    expect(field()!.value).toMatch(/1 of 2/);
+    expect(banner()!.textContent).toMatch(/1 of 2/);
   });
 
   it("substitutes across the document as one change, told out loud", async () => {
     await waitReady();
     chord();
     press(":", "%", "s", "/", "r", "o", "o", "t", "/", "l", "e", "a", "f", "/", "g", "Enter");
-    expect(field()!.value).toMatch(/replaced/);
+    expect(banner()!.textContent).toMatch(/replaced/);
     expect(edits.at(-1)).toBe(true); // the document is now held dirty
     // The rendered content follows the substitution without a reload of the session.
     await until(() => paneText().includes("leaf"), "the substitution to show in the pane");
@@ -133,7 +134,7 @@ describe("vim over the rich editor", () => {
     await waitReady();
     chord();
     press(":", "%", "s", "/", "r", "o", "o", "t", "/", "l", "e", "a", "f", "/", "g", "Enter");
-    expect(field()!.value).toMatch(/replaced/);
+    expect(banner()!.textContent).toMatch(/replaced/);
     await settle(6);
     const pane = dom.window.document.querySelector(".ProseMirror")?.textContent ?? "";
     // The fence's own bytes stand where they stood: nothing outside the named blocks moved.
@@ -147,11 +148,11 @@ describe("vim over the rich editor", () => {
     await waitReady();
     chord();
     press(":", "%", "s", "/", "r", "o", "o", "t", "/", "x", "/", "g", "c", "Enter");
-    expect(field()!.value).toMatch(/replace 1 of/);
+    expect(banner()!.textContent).toMatch(/replace 1 of/);
     press("y"); // one taken
-    expect(field()!.value).toMatch(/replace 2 of/);
+    expect(banner()!.textContent).toMatch(/replace 2 of/);
     press("q"); // and the rest left standing
-    expect(field()!.value).toMatch(/replaced 1/);
+    expect(banner()!.textContent).toMatch(/replaced 1/);
     await settle(6);
     const pane = dom.window.document.querySelector(".ProseMirror")?.textContent ?? "";
     expect(pane).toContain("x");        // the one answered yes is written
@@ -163,14 +164,14 @@ describe("vim over the rich editor", () => {
     chord();
     press(":", "%", "s", "/", "r", "o", "o", "t", "/", "y", "/", "g", "c", "Enter");
     press("l");
-    expect(field()!.value).toMatch(/replaced 1/);
+    expect(banner()!.textContent).toMatch(/replaced 1/);
   });
 
   it("undoes a whole substitution run in one step, every occurrence restored", async () => {
     await waitReady();
     chord();
     press(":", "%", "s", "/", "r", "o", "o", "t", "/", "l", "e", "a", "f", "/", "g", "Enter");
-    expect(field()!.value).toMatch(/replaced 2/);
+    expect(banner()!.textContent).toMatch(/replaced 2/);
     await until(() => paneText().includes("leaf"), "the substitution to show in the pane");
     // One undo — Option-Z, the editor's own answer — restores every occurrence exactly.
     dom.window.document.querySelector(".ProseMirror")!
@@ -185,19 +186,19 @@ describe("vim over the rich editor", () => {
     chord();
     // Travel the caret onto the word first: search puts it there by design.
     press("/", "s", "t", "a", "n", "d", "s", "Enter");
-    expect(field()!.value).toMatch(/of/);
+    expect(banner()!.textContent).toMatch(/of/);
     // ys iw * : the word gains its marks, and the rendered meaning follows.
     press("y", "s", "i", "w", "*");
-    expect(field()!.value).toMatch(/surrounded/);
+    expect(banner()!.textContent).toMatch(/surrounded/);
     await until(() => paneHTML().includes("<em>stands</em>"), "the wrap to render as meaning");
     // cs *( : the pair changes to another, keeping the words it wraps.
     await until(() => paneText().includes("stands"), "the wrapped word to be readable");
     press("c", "s", "*", "(");
-    expect(field()!.value).toMatch(/surrounded/);
+    expect(banner()!.textContent).toMatch(/surrounded/);
     await until(() => paneText().includes("(stands)"), "the change to land in the pane");
     // ds( : and the pair comes off again, leaving the word as it was.
     press("d", "s", "(");
-    expect(field()!.value).toMatch(/surround deleted/);
+    expect(banner()!.textContent).toMatch(/surround deleted/);
     await until(() => paneText().includes("The root stands here"), "the delete to restore the plain word");
     expect(paneHTML()).not.toContain("<em>");
     // Walking this chain back through history is a story of its own: a mutation run made of
@@ -210,9 +211,9 @@ describe("vim over the rich editor", () => {
     press("/", "r", "o", "o", "t", "Enter");
     const stood = field()!.value;
     press("/", "a", "\\", "n", "b", "Enter");
-    expect(field()!.value).toMatch(/cross a line/);
+    expect(banner()!.textContent).toMatch(/cross a line/);
     press("n");
-    expect(field()!.value).toMatch(/of 2/); // travel still answers to the earlier search
+    expect(banner()!.textContent).toMatch(/of 2/); // travel still answers to the earlier search
     void stood;
   });
 });
