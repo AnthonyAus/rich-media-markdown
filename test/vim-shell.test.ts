@@ -130,8 +130,8 @@ describe("the vim-entry bar", () => {
     chord();
     press("/", "R", "o", "o", "t", "Enter");
     expect(banner()!.textContent).toMatch(/1 of 1|of 1/);
-    // The bar keeps saying what it is: the count stands below it, never over its label.
-    expect(field()!.value).toBe("VIM");
+    // The bar keeps the command it answered; the count stands below it, never over the field.
+    expect(field()!.value).toBe("/Root");
     expect(banner()!.hidden).toBe(false);
     expect(dom.window.document.querySelectorAll("mark.vim-match").length).toBeGreaterThanOrEqual(1);
   });
@@ -154,6 +154,33 @@ describe("the vim-entry bar", () => {
     const next = dom.window.document.querySelector<HTMLElement>(".vim-next")!;
     next.click();
     expect(banner()!.textContent).toMatch(/3 of/);
+  });
+
+  it("keeps the command it answered in the bar while travel comes and goes", () => {
+    chord();
+    press("/", "o", "Enter");
+    expect(field()!.value).toBe("/o");
+    // Travel speaks over the command without evicting it…
+    press("n");
+    expect(field()!.value).toBe("/o");
+    expect(banner()!.textContent).toMatch(/of/);
+    // …while any other key begins a new thought and the old one steps aside.
+    press("j");
+    expect(field()!.value).toBe("VIM");
+  });
+
+  it("walks the bright mark with the count as matches are travelled", () => {
+    chord();
+    press("/", "o", "Enter");
+    const marks = dom.window.document.querySelectorAll("mark.vim-match");
+    const bright = () => dom.window.document.querySelectorAll("mark.vim-match-active").length;
+    expect(marks.length).toBeGreaterThanOrEqual(2);
+    expect(bright()).toBe(1);
+    const first = dom.window.document.querySelector("mark.vim-match")!;
+    press("n");
+    expect(bright()).toBe(1);
+    // The brightness stands on another mark now: one move, one different spot.
+    expect(dom.window.document.querySelector("mark.vim-match-active")).not.toBe(first);
   });
 
   it("says so when a match does not stand there", () => {

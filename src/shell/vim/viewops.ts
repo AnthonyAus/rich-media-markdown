@@ -142,10 +142,13 @@ export class ViewSurface {
     return out;
   }
 
-  /** Wrap every hit in a mark. Previous marks are unwrapped first; the text never changes. */
-  highlight(hits: Hit[]): void {
+  /** Wrap every hit in a mark, the current one brighter. Previous marks come off first; the
+   *  text never changes. Travel re-calls this so the brightness walks with the count. */
+  highlight(hits: Hit[], active = -1): void {
     this.unwrapMarks();
-    for (const hit of hits) {
+    // Splitting text nodes moved every offset the old index knew: rebuild before measuring again.
+    this.rebuild();
+    for (const [index, hit] of hits.entries()) {
       if (hit.start === hit.end) continue;
       for (const part of this.segmentsFor(hit)) {
         const { node } = part;
@@ -153,7 +156,7 @@ export class ViewSurface {
         if (part.to < node.data!.length) target = node.splitText(part.to);
         if (part.from > 0) target = target.splitText(part.from);
         const mark = this.container.ownerDocument.createElement("mark");
-        mark.className = "vim-match";
+        mark.className = index === active ? "vim-match vim-match-active" : "vim-match";
         target.parentNode?.replaceChild(mark, target);
         mark.appendChild(target);
       }

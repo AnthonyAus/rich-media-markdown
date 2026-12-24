@@ -41,6 +41,9 @@ export class VimController {
   private row?: HTMLElement | undefined;
   private field?: HTMLInputElement | undefined;
   private banner?: HTMLElement | undefined;
+  /** The last completed command's own text (`/root`, `:%s/…`), kept in the field while travel
+   *  keys come and go: the person asked what they searched for, not to be reminded each time. */
+  private held?: string | undefined;
   private previousFocus?: HTMLElement | undefined;
   private status?: string | undefined;
   private routerInstalled = false;
@@ -134,6 +137,7 @@ export class VimController {
     this.previousFocus = held instanceof HTMLElement ? held : undefined;
     this.parser.reset();
     this.status = undefined;
+    this.held = undefined;
     if (this.row) this.row.hidden = false;
     this.echo();
     this.installRouter();
@@ -152,6 +156,7 @@ export class VimController {
     const back =
       held !== undefined && held.isConnected ? held : this.deps.modeButton();
     back?.focus();
+    this.held = undefined;
     this.echo(); // the banner goes down with the row; nothing said outlives the mode
     this.deps.onLeave?.();
   }
@@ -159,7 +164,7 @@ export class VimController {
   /** Echo the bar: the field keeps the mode's own label, the banner below carries any answer. */
   echo(): void {
     if (!this.field) return;
-    this.field.value = this.parser.label();
+    this.field.value = this.held ?? this.parser.label();
     if (this.banner === undefined) return;
     if (this.status === undefined) {
       this.banner.textContent = "";
@@ -218,8 +223,15 @@ export class VimController {
     pressed.preventDefault();
     pressed.stopPropagation();
     this.status = undefined;
+    // Travel belongs to the search that is already standing: it answers over a held command
+    // without evicting it. Any other key begins a new thought, and the old one steps aside.
+    if (this.held !== undefined && pressed.key !== "n" && pressed.key !== "N") this.held = undefined;
+    const labelBefore = this.parser.label();
     const intent = this.parser.feed({ key: pressed.key, ctrl: pressed.ctrlKey });
-    if (intent.kind !== "none") this.deps.actions().run(intent);
+    if (intent.kind !== "none") {
+      this.deps.actions().run(intent);
+      if (labelBefore !== "VIM") this.held = labelBefore;
+    }
     this.echo();
   };
 }

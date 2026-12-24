@@ -1046,7 +1046,7 @@ export class Shell {
     this.takeHits(findMatches(view.text(), compiled));
     const hit = this.vimHits[this.vimActiveHit];
     if (hit !== undefined) {
-      view.highlight(this.vimHits);
+      view.highlight(this.vimHits, this.vimActiveHit);
       view.setCaretAtOffset(hit.start);
       view.scrollCaretIntoView();
     }
@@ -1077,6 +1077,8 @@ export class Shell {
     } else {
       const view = this.ensureVimView();
       if (view !== undefined) {
+        // The count moves; so must the brightness, or the eye loses its place entirely.
+        view.highlight(this.vimHits, this.vimActiveHit);
         view.setCaretAtOffset(hit.start);
         view.scrollCaretIntoView();
       }
