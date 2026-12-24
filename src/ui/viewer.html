@@ -49,6 +49,67 @@
       border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
     }
 
+    /* The vim-entry row joins where the palette joins: one line under the controls, labelled so
+       it is never mistaken for part of the document, shown only while the mode is up. */
+    .vim-bar {
+      display: flex;
+      gap: .3rem;
+      align-items: center;
+      flex-basis: 100%;
+      padding-block-start: .3rem;
+      border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    }
+
+    .vim-bar[hidden] { display: none; }
+
+    .vim-field {
+      flex-grow: 1;
+      min-width: 6rem;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: .8rem;
+      letter-spacing: .05em;
+      border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+      border-radius: 4px;
+      background: transparent;
+      color: inherit;
+      padding-block: .1rem;
+      padding-inline: .35rem;
+    }
+
+    .vim-prev,
+    .vim-next {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.7rem;
+      height: 1.6rem;
+      border: 0;
+      background: transparent;
+      border-radius: 4px;
+      cursor: pointer;
+      color: inherit;
+    }
+
+    .vim-prev:hover,
+    .vim-next:hover { background: #e8e8e8 }
+
+    /* Search marks in both surfaces: every match tinted, the one travel stands on brighter. */
+    mark.vim-match { background: #fff3b0; border-radius: 2px; }
+    mark.vim-match.vim-match-active,
+    .vim-match-active { background: #ffd75e; box-shadow: 0 0 0 1px #d9a400 inset; }
+
+    /* The caret the pane draws while vim walks it: a cell that blinks, like any other caret. */
+    .vim-caret {
+      display: inline-block;
+      width: 1px;
+      height: 1em;
+      vertical-align: text-bottom;
+      background: currentColor;
+      animation: vim-caret-blink 1s steps(1) infinite;
+    }
+
+    @keyframes vim-caret-blink { 50% { opacity: 0 } }
+
     .format-button {
       display: flex;
       align-items: center;

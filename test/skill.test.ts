@@ -246,3 +246,28 @@ describe("what somebody about to use the view is told", () => {
     expect(manifest.resources.some((entry) => entry.uri.endsWith("/references/using-the-view.md"))).toBe(true);
   });
 });
+
+describe("the vim repertoire teaches in two steps", () => {
+  it("the main file points at the table instead of holding it", () => {
+    expect(SKILL_BODY).toContain("skill://rich-media-markdown/references/vim.md");
+  });
+
+  it("serves the whole table as a document of its own", async () => {
+    const served = skillFiles();
+    const page = served.find((file) => file.uri.endsWith("/references/vim.md"));
+    expect(page, "someone who found the chord should be able to find the keys").toBeDefined();
+    const text = page?.text ?? "";
+    for (const wanted of ["Command-/", "Escape", "%s", "ys", "ds", "cs", ":toc", "]]"]) {
+      expect(text).toContain(wanted);
+    }
+  });
+
+  it("the manifest carries the reference beside the others", () => {
+    const entry = skillEntry();
+    const held = entry.resources.some((resource) => resource.uri.endsWith("/references/vim.md"));
+    expect(held).toBe(true);
+    const page = entry.resources.find((resource) => resource.uri.endsWith("/references/vim.md"));
+    expect(page?.size ?? 0).toBeGreaterThan(200);
+    expect(page?.digest.startsWith("sha256:")).toBe(true);
+  });
+});

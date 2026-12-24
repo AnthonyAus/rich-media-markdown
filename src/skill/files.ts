@@ -57,6 +57,11 @@ export function skillFiles(): SkillFile[] {
       text: troubleshooting(),
       mimeType: "text/markdown",
     },
+    {
+      uri: `${SKILL_ROOT}/references/vim.md`,
+      text: vim(),
+      mimeType: "text/markdown",
+    },
   ];
 }
 
@@ -274,5 +279,64 @@ configuration's default.
 
 The file moved underneath. The card offers both versions side by side and writes nothing until
 one is chosen.
+`;
+}
+
+/**
+ * The vim repertoire of the View, kept out of `SKILL.md` because the chord is all anyone needs to
+ * begin and the whole table only once somebody has begun. Served beside the main file, so the
+ * pointer there leads somewhere real.
+ */
+function vim(): string {
+  return `# Vim in the View
+
+\`Command-/\` raises the **Vim Entry Bar**: a labelled row under the command bar showing \`VIM\`,
+holding the keyboard while it stands. \`Escape\` lowers it from any half-typed state and returns
+focus to wherever it stood. The mode belongs to one document: opening another takes it down.
+
+## Moving
+
+| Keys | Goes |
+| --- | --- |
+| \`h j k l\` | one character left, down, up, right |
+| \`w b e\` | word ends and starts |
+| \`0 $\` | line start and end |
+| \`{count}gg\`, \`gg\` | the top of the document |
+| \`{count}G\`, \`G\` | the end of the document |
+| \`H M L\` | the top, middle and bottom of what shows |
+| \`Ctrl-d Ctrl-u\`, \`Ctrl-f Ctrl-b\` | half and full pages |
+| \`]] [[\` | the next and previous heading, stopping at the walls |
+
+Counts prefix motions: \`3j\` walks three blocks down.
+
+## Searching and replacing
+
+\`/pattern\` searches forward, \`?pattern\` backward; patterns are JavaScript regular expressions
+that cannot cross a line. Matches are marked where they stand, and \`n\` / \`N\` travel them with
+wraparound — the bar's own previous/next icons do the same by pointer. The bar reports where you
+stand as \`3 of 17\`.
+
+\`:%s/from/to/\` replaces the first match on each line; add \`g\` for every match, \`c\` to be asked
+about each one (\`y\` yes, \`n\` no, \`a\` all, \`q\` quit). Delimiters may be \`/@#%\`. Substitutions
+change the document: they answer only in Edit mode, one undo step per run, and every byte nobody
+named is written back exactly as it was.
+
+\`:toc\` toggles the contents panel from the bar. Any other name is refused plainly.
+
+## Surrounds
+
+| Keys | Wraps or unwraps |
+| --- | --- |
+| \`ys{motion}{chars}\` | the target: \`iw\` word, \`iW\` long word, \`ss\` line, anything else the selection |
+| \`ds{char}\` | deletes the pair around the caret |
+| \`cs{old}{new}\` | exchanges one pair for another |
+
+Wrappers are markdown's own: \`*\`, \`**\`, \`~~\`, backtick, quote, brace, angle, paren and the
+link brackets. A link's surround never loses its target: changing a link to a non-link wrapper is
+refused rather than done. \`yss\` fences code, quotes and lists line by line.
+
+Surrounds and substitutions change the document, so they answer only in Edit mode; navigation,
+search and travel answer everywhere. Undo works as everywhere else: one substitution run or one
+surround is one step back.
 `;
 }

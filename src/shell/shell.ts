@@ -25,6 +25,17 @@ import { ConsentLedger } from "../mount/consent.js";
 import { DocumentHistory } from "./history.js";
 import type { RenderedDocument, Renderer } from "./renderer.js";
 import { createMilkdownEditor, type MilkdownEditor } from "../editor/edit.js";
+import type { BlockGroup } from "../editor/vim-edit.js";
+import { VimController, type VimActions } from "./vim/controller.js";
+import type { Intent as VimIntent, SurroundTarget } from "./vim/parser.js";
+import type { VimMotion } from "../editor/vim-edit.js";
+import type { Compiled, Hit, SubstituteCommand } from "./vim/search.js";
+import { compilePattern, findMatches, parseSubstitute, expandReplacement } from "./vim/search.js";
+import { addSurround, changeSurround, deleteSurround } from "./vim/surround.js";
+import { ViewSurface } from "./vim/viewops.js";
+import { walkWord, wordAt as vimWordAt } from "./vim/words.js";
+import type { FlatEdit } from "./vim/flatedits.js";
+import { applyEditsToString, caretAfterEdits, shiftEdits } from "./vim/flatedits.js";
 import { createTextSurface, type TextSurface } from "../editor/text-surface.js";
 import { documentPathToHash, hashToDocumentPath } from "./url.js";
 
@@ -207,6 +218,18 @@ export class Shell {
   /** The document as it is stored, which is also what an edit starts from. */
   private text = "";
   private dirty = false;
+  /** Vim's furniture and keyboard contract, raised by the chord while a document is open. */
+  private vim?: VimController | undefined;
+  /** The last search's hits and where the travel keys stand among them, per surface. */
+  private vimHits: Hit[] = [];
+  private vimActiveHit = -1;
+  private vimCompiled: Compiled | undefined;
+  private vimBackward = false;
+  /** What a `c` flag is waiting on: how many questions remain. */
+  private vimConfirm: { count: number } | undefined;
+  /** The pane the view-mode walks read, cached until the pane itself is replaced. */
+  private vimView?: HTMLElement | undefined;
+  private vimViewIndex?: ViewSurface | undefined;
   private editor?: MilkdownEditor | undefined;
   /** Which surface the document is being edited through. */
   private surface: Surface = "rich";
@@ -404,6 +427,20 @@ export class Shell {
     this.elements["toc-panel"].hidden = true;
     this.buildFormatBar();
     this.buildSelectionMenu();
+    // Vim joins the bar where the format bar joins: one more line under the controls, shown only
+    // while the mode is up, answering one chord that Escape also answers.
+    const commandBar = this.elements["command-bar"];
+    if (commandBar !== undefined) {
+      this.vim = new VimController({
+        commandBar,
+        modeButton: () => this.elements["mode"],
+        actions: () => ({
+          run: (intent: VimIntent) => this.runVim(intent),
+          notice: (text) => this.showNotice(text),
+        }),
+      });
+      this.vim.install();
+    }
   }
 
   /**
@@ -792,10 +829,496 @@ export class Shell {
    * The things the bar holds, in order: two to get back out by, then the six it settled on.
    * Search is not among them.
    */
+  /**
+   * Vim's whole repertoire over whichever surface is showing: the model in rich edit mode, the
+   * field in verbatim mode, the rendered pane while reading. Every branch ends somewhere — a
+   * movement made, an edit applied, or a plain refusal said out loud. Nothing fails quietly.
+   */
+  private runVim(intent: VimIntent): void {
+    switch (intent.kind) {
+      case "motion":
+        this.vimMove(intent.motion, intent.count);
+        return;
+      case "heading":
+        this.vimHeadingStep(intent.dir);
+        return;
+      case "search-commit":
+        this.vimSearch(intent.pattern, intent.backward);
+        return;
+      case "command":
+        this.vimCommand(intent.name);
+        return;
+      case "travel":
+        this.vimTravel(intent.dir);
+        return;
+      case "surround-add":
+        this.vimSurround("add", intent.target, intent.wrapper);
+        return;
+      case "surround-delete":
+        this.vimSurround("delete", "iw", intent.wrapper);
+        return;
+      case "surround-change":
+        this.vimSurround("change", "iw", intent.to, intent.from);
+        return;
+      default:
+        return;
+    }
+  }
+
+  // ---- moving -------------------------------------------------------------------------------
+
+  private vimMove(motion: VimMotion, count: number): void {
+    if (this.mode === "edit" && this.surface === "rich") {
+      const ops = this.editor?.vim();
+      if (ops !== undefined) {
+        ops.move(motion, count);
+        return;
+      }
+    }
+    if (this.mode === "edit" && this.surface === "verbatim") {
+      this.vimMoveVerbatim(motion, count);
+      return;
+    }
+    if (!this.vimScroll(motion, count)) this.vimMoveInView(motion, count);
+  }
+
+  /** Page and viewport motions move the eyes, so they scroll whichever pane is showing. */
+  private vimScroll(motion: VimMotion, count: number): boolean {
+    const views: readonly string[] = ["page-down", "page-up", "half-down", "half-up", "viewport-top", "viewport-middle", "viewport-bottom"];
+    if (!views.includes(motion)) return false;
+    const pane = this.elements["document"];
+    if (pane === undefined) return true;
+    const step = pane.clientHeight * Math.max(1, count);
+    if (motion === "page-down") pane.scrollBy({ top: step });
+    else if (motion === "page-up") pane.scrollBy({ top: -step });
+    else if (motion === "half-down") pane.scrollBy({ top: step / 2 });
+    else if (motion === "half-up") pane.scrollBy({ top: -step / 2 });
+    else if (motion === "viewport-bottom") pane.scrollTo({ top: pane.scrollHeight });
+    else if (motion === "viewport-middle") pane.scrollTo({ top: (pane.scrollHeight - pane.clientHeight) / 2 });
+    else pane.scrollTo({ top: 0 });
+    return true;
+  }
+
+  /** Caret walking inside the rendered pane, over its own flat text. */
+  private vimMoveInView(motion: VimMotion, count: number): void {
+    const view = this.ensureVimView();
+    if (view === undefined) return;
+    const here = view.caretPosition();
+    const span = view.blockText(here.block) ?? "";
+    const place = (offset: number): void => view.setCaret(here.block, offset);
+    switch (motion) {
+      case "left": place(Math.max(0, here.offset - count)); break;
+      case "right": place(Math.min(span.length, here.offset + count)); break;
+      case "word-next":
+      case "word-prev":
+      case "word-end":
+        place(walkWord(span, here.offset, { motion, count }));
+        break;
+      case "line-start": place(0); break;
+      case "line-end": place(span.length); break;
+      case "down":
+      case "up": {
+        const dir = motion === "down" ? 1 : -1;
+        const next = Math.max(0, Math.min(view.blockCount() - 1, here.block + dir * count));
+        const nextSpan = view.blockText(next) ?? "";
+        place(Math.min(here.offset, nextSpan.length));
+        break;
+      }
+      case "top": view.setCaretAtOffset(0); break;
+      case "end-of-document": view.setCaretAtOffset(view.length()); break;
+      default: return;
+    }
+    view.scrollCaretIntoView();
+  }
+
+  /** The same walk inside the verbatim field, which holds its own caret and selection. */
+  private vimMoveVerbatim(motion: VimMotion, count: number): void {
+    const surface = this.textSurface;
+    if (surface === undefined) return;
+    const text = surface.field.value;
+    const at = surface.caret();
+    const lineStart = text.lastIndexOf("\n", at - 1) + 1;
+    const nl = text.indexOf("\n", at);
+    const lineEnd = nl === -1 ? text.length : nl;
+    let target = at;
+    switch (motion) {
+      case "left": target = Math.max(lineStart, at - count); break;
+      case "right": target = Math.min(lineEnd, at + count); break;
+      case "word-next":
+      case "word-prev":
+      case "word-end":
+        target = walkWord(text, at, { motion, count });
+        break;
+      case "line-start": target = lineStart; break;
+      case "line-end": target = lineEnd; break;
+      case "down":
+      case "up": {
+        const lines = text.split("\n");
+        let row = 0;
+        let seen = 0;
+        for (let i = 0; i < lines.length; i += 1) {
+          if (seen >= at) break;
+          seen += lines[i]!.length + 1;
+          row = i;
+        }
+        const nextRow = Math.max(0, Math.min(lines.length - 1, row + (motion === "down" ? 1 : -1) * count));
+        let pos = 0;
+        for (let i = 0; i < nextRow; i += 1) pos += lines[i]!.length + 1;
+        target = Math.min(pos + (at - lineStart), pos + lines[nextRow]!.length);
+        break;
+      }
+      case "top": target = 0; break;
+      case "end-of-document": target = text.length; break;
+      default: return;
+    }
+    surface.focus();
+    surface.field.setSelectionRange?.(target, target);
+  }
+
+  private vimHeadingStep(dir: 1 | -1): void {
+    const missing = dir === 1 ? "no section below" : "no section above";
+    if (this.mode === "edit" && this.surface === "rich") {
+      const done = this.editor?.vim().headingStep(dir) ?? false;
+      if (!done) this.vim?.say(missing);
+      return;
+    }
+    if (this.mode === "edit" && this.surface === "verbatim") {
+      const surface = this.textSurface;
+      if (surface === undefined) return;
+      const text = surface.field.value;
+      const at = surface.caret();
+      const headings = [...text.matchAll(/^#+ .*/gm)].map((match) => match.index ?? 0);
+      const ahead = dir === 1 ? headings.find((h) => h > at) : [...headings].reverse().find((h) => h < at);
+      if (ahead === undefined) { this.vim?.say(missing); return; }
+      surface.focus();
+      surface.field.setSelectionRange?.(ahead, ahead);
+      return;
+    }
+    const view = this.ensureVimView();
+    if (view === undefined) return;
+    const headings = view.headingBlocks();
+    const here = view.caretPosition();
+    const ahead = dir === 1 ? headings.find((h) => h > here.block) : [...headings].reverse().find((h) => h < here.block);
+    if (ahead === undefined) { this.vim?.say(missing); return; }
+    view.setCaret(ahead, 0);
+    view.scrollCaretIntoView();
+  }
+
+  // ---- searching --------------------------------------------------------------------------
+
+  private vimSearch(pattern: string, backward: boolean): void {
+    const compiled = compilePattern(pattern);
+    if (compiled.error !== undefined) {
+      // A bad pattern leaves the last good search exactly as it stood.
+      this.vim?.say(compiled.error);
+      return;
+    }
+    this.vimCompiled = compiled;
+    this.vimBackward = backward;
+    if (this.mode === "edit" && this.surface === "rich") {
+      const result = this.editor?.vim().search(compiled);
+      if (result === undefined) { this.vim?.say("the editor is not ready"); return; }
+      if ("error" in result) { this.vim?.say(result.error); return; }
+      this.takeHits(result.hits);
+      const hit = this.vimHits[this.vimActiveHit];
+      if (hit !== undefined) {
+        this.editor?.vim().highlight(this.vimHits, this.vimActiveHit);
+        this.editor?.vim().gotoHit(hit);
+      }
+      this.reportSearch();
+      return;
+    }
+    if (this.mode === "edit" && this.surface === "verbatim") {
+      const surface = this.textSurface;
+      if (surface === undefined) return;
+      this.takeHits(findMatches(surface.field.value, compiled));
+      const hit = this.vimHits[this.vimActiveHit];
+      if (hit !== undefined) {
+        surface.focus();
+        surface.field.setSelectionRange?.(hit.start, hit.end);
+      }
+      this.reportSearch();
+      return;
+    }
+    const view = this.ensureVimView();
+    if (view === undefined) return;
+    this.takeHits(findMatches(view.text(), compiled));
+    const hit = this.vimHits[this.vimActiveHit];
+    if (hit !== undefined) {
+      view.highlight(this.vimHits);
+      view.setCaretAtOffset(hit.start);
+      view.scrollCaretIntoView();
+    }
+    this.reportSearch();
+  }
+
+  private takeHits(hits: Hit[]): void {
+    this.vimHits = hits;
+    this.vimActiveHit = hits.length === 0 ? -1 : this.vimBackward ? hits.length - 1 : 0;
+  }
+
+  private reportSearch(): void {
+    if (this.vimHits.length === 0) this.vim?.say("no such match");
+    else if (this.vimActiveHit < 0) this.vim?.say("match lost");
+    else this.vim?.say(`${this.vimActiveHit + 1} of ${this.vimHits.length}`);
+  }
+
+  private vimTravel(dir: 1 | -1): void {
+    if (this.vimHits.length === 0) { this.vim?.say("no matches to travel"); return; }
+    const size = this.vimHits.length;
+    this.vimActiveHit = (((this.vimActiveHit + dir) % size) + size) % size;
+    const hit = this.vimHits[this.vimActiveHit]!;
+    if (this.mode === "edit" && this.surface === "rich") {
+      this.editor?.vim().highlight(this.vimHits, this.vimActiveHit);
+      this.editor?.vim().gotoHit(hit);
+    } else if (this.mode === "edit" && this.surface === "verbatim") {
+      this.textSurface?.field.setSelectionRange?.(hit.start, hit.end);
+    } else {
+      const view = this.ensureVimView();
+      if (view !== undefined) {
+        view.setCaretAtOffset(hit.start);
+        view.scrollCaretIntoView();
+      }
+    }
+    this.reportSearch();
+  }
+
+  // ---- ex commands ------------------------------------------------------------------------
+
+  private vimCommand(name: string): void {
+    if (name === "toc") {
+      this.toggle("toc-panel");
+      return;
+    }
+    // Only substitutes reach the substitute reader; every other name is answered plainly.
+    if (/^%?s[/@#%]/.test(name)) {
+      const parsed = parseSubstitute(name);
+      if (parsed.command !== undefined && parsed.error === undefined) {
+        this.vimSubstitute(parsed.command);
+        return;
+      }
+      this.vim?.say(parsed.error ?? `"${name}" is not known`);
+      return;
+    }
+    this.vim?.say(`"${name}" is not known`);
+  }
+
+  /**
+   * One substitution run. Without `c` every named match becomes one edit set, applied at once;
+   * with `c` each match asks its question in turn, and what is accepted is applied together so
+   * the document changes once and undoes once.
+   */
+  private vimSubstitute(command: SubstituteCommand): void {
+    const source = this.currentFlatSource();
+    if (source === undefined) { this.vim?.say("nothing to substitute into"); return; }
+    const edits = this.planSubstitution(source, command);
+    if (typeof edits === "string") { this.vim?.say(edits); return; }
+    if (!command.confirm) {
+      const applied = this.applySubstitutions(edits);
+      this.vim?.say(typeof applied === "string" ? applied : `replaced ${edits.length}`);
+      return;
+    }
+    const accepted: FlatEdit[] = [];
+    const ask = (index: number): void => {
+      if (index >= edits.length) {
+        this.vimConfirm = undefined;
+        this.vim?.interceptKeys(undefined);
+        const applied = accepted.length === 0 ? "nothing replaced" : this.applySubstitutions(accepted);
+        this.vim?.say(typeof applied === "string" ? applied : `replaced ${accepted.length}`);
+        return;
+      }
+      this.vim?.say(`replace ${index + 1} of ${edits.length}? y n a q`);
+      this.vimConfirm = { count: edits.length - index };
+      this.vim?.interceptKeys((key) => {
+        // y takes this one, n leaves it, a takes all that remain, l takes this one and stops,
+        // q leaves everything after here standing — vim's own answers, in vim's own order.
+        if (key !== "y" && key !== "n" && key !== "a" && key !== "l" && key !== "q" && key !== "Escape") return false;
+        this.vim?.interceptKeys(undefined);
+        this.vimConfirm = undefined;
+        if (key === "y" || key === "l") accepted.push(edits[index]!);
+        if (key === "a") accepted.push(...edits.slice(index));
+        const stops = key === "q" || key === "l" || key === "Escape";
+        ask(stops ? edits.length : index + 1);
+        return true;
+      });
+    };
+    ask(0);
+  }
+
+  /** The substitutions themselves: where each stands and what replaces it. Matches never cross blocks. */
+  private planSubstitution(source: string, command: SubstituteCommand): FlatEdit[] | string {
+    const hits = findMatches(source, compilePattern(command.pattern, command.ignoreCase));
+    const edits: FlatEdit[] = [];
+    const touchedLines = new Set<number>();
+    for (const hit of hits) {
+      const line = source.slice(0, hit.start).split("\n").length;
+      if (!command.global && touchedLines.has(line)) continue;
+      touchedLines.add(line);
+      edits.push({
+        start: hit.start,
+        end: hit.end,
+        text: expandReplacement(command.replacement, source.slice(hit.start, hit.end)),
+      });
+    }
+    if (edits.length === 0) return "no match stands there";
+    return edits;
+  }
+
+  // ---- editing ------------------------------------------------------------------------------
+
+  /** Route accepted substitutions to the surface that owns the document, keeping history honest. */
+  private applySubstitutions(edits: FlatEdit[]): { caret: number } | string {
+    if (this.mode !== "edit") return "substitutions change the document: enter Edit first";
+    if (this.surface === "verbatim") {
+      const surface = this.textSurface;
+      if (surface === undefined) return "no field is open";
+      const text = surface.field.value;
+      const caret = caretAfterEdits(text, edits, surface.caret());
+      surface.applyEdit(applyEditsToString(text, edits), caret);
+      this.markEdited();
+      return { caret };
+    }
+    const ops = this.editor?.vim();
+    if (ops === undefined) return "no editor is open";
+    // Substitutions live within one block each, so each names exactly one replacement.
+    const byBlock = new Map<number, FlatEdit[]>();
+    for (const edit of edits) {
+      const spot = ops.blockAt(edit.start);
+      if (spot === null) return "a block is missing";
+      const list = byBlock.get(spot.index) ?? [];
+      list.push(edit);
+      byBlock.set(spot.index, list);
+    }
+    const groups: BlockGroup[] = [];
+    for (const [index, list] of byBlock) {
+      const spot = ops.blockAt(list[0]!.start)!;
+      groups.push({ blockIndex: index, markdown: applyEditsToString(spot.text, shiftEdits(list, spot.start)) });
+    }
+    const result = ops.applyBlockEdits(groups, ops.caretFlat());
+    if ("error" in result) return result.error;
+    this.markEdited();
+    return result;
+  }
+
+  private vimSurround(kind: "add" | "delete" | "change", target: SurroundTarget | "iw", token: string, fromToken?: string): void {
+    if (this.mode !== "edit") {
+      this.vim?.say("surrounds change the document: enter Edit first");
+      return;
+    }
+    const range = this.surroundRange(target);
+    if (range === null) {
+      this.vim?.say("name a target vim can see: selected text, iw, iW, or a line");
+      return;
+    }
+    if (this.surface === "verbatim") {
+      const surface = this.textSurface;
+      if (surface === undefined) return;
+      const text = surface.field.value;
+      const result =
+        kind === "add" ? addSurround(text, range.from, range.to, token, target === "line")
+        : kind === "delete" ? deleteSurround(text, range.from, range.to)
+        : changeSurround(text, range.from, range.to, fromToken ?? "", token);
+      if (result === null) { this.vim?.say("nothing stands around these words"); return; }
+      if ("error" in result) { this.vim?.say(result.error); return; }
+      surface.applyEdit(result.source, result.caret);
+      this.markEdited();
+      this.vim?.say(kind === "delete" ? "surround deleted" : "surrounded");
+      return;
+    }
+    const ops = this.editor?.vim();
+    if (ops === undefined) return;
+    // Rich edit mode works on one block at a time: the caret's own block carries word targets,
+    // selections that reach across blocks are refused rather than guessed at.
+    const anchor = ops.blockAt(range.from);
+    const other = ops.blockAt(Math.max(range.from, range.to - 1));
+    if (anchor === null || other === null || anchor.index !== other.index) {
+      this.vim?.say("choose a target inside one block");
+      return;
+    }
+    const localFrom = range.from - anchor.start;
+    const localTo = range.to - anchor.start;
+    const result =
+      kind === "add" ? addSurround(anchor.text, localFrom, localTo, token, target === "line")
+      : kind === "delete" ? deleteSurround(anchor.text, localFrom, localTo)
+      : changeSurround(anchor.text, localFrom, localTo, fromToken ?? "", token);
+    if (result === null) { this.vim?.say("nothing stands around these words"); return; }
+    if ("error" in result) { this.vim?.say(result.error); return; }
+    const applied = ops.applyBlockEdits([{ blockIndex: anchor.index, markdown: result.source }], anchor.start + result.caret);
+    if ("error" in applied) { this.vim?.say(applied.error); return; }
+    this.markEdited();
+    this.vim?.say(kind === "delete" ? "surround deleted" : "surrounded");
+  }
+
+  /** What a surround would wrap: a mouse selection when asked, otherwise the word or line at hand. */
+  private surroundRange(target: SurroundTarget | "iw"): { from: number; to: number } | null {
+    const source = this.currentFlatSource();
+    if (source === undefined) return null;
+    let caret = 0;
+    if (this.mode === "edit" && this.surface === "rich") caret = this.editor?.vim().caretFlat() ?? 0;
+    else if (this.mode === "edit" && this.surface === "verbatim") caret = this.textSurface?.caret() ?? 0;
+    else caret = this.ensureVimView()?.caretOffset() ?? 0;
+    if (target === "selection") {
+      const chosen =
+        this.mode === "edit" && this.surface === "rich"
+          ? this.editor?.vim().selectedRange()
+          : this.ensureVimView()?.selectionRange();
+      return chosen ?? null;
+    }
+    if (target === "line") {
+      const from = source.lastIndexOf("\n", caret - 1) + 1;
+      const nl = source.indexOf("\n", caret);
+      return { from, to: nl === -1 ? source.length : nl };
+    }
+    return vimWordAt(source, caret, target === "iW");
+  }
+
+  // ---- furniture plumbing --------------------------------------------------------------------
+
+  private currentFlatSource(): string | undefined {
+    if (this.mode === "edit" && this.surface === "rich") return this.editor?.vim().text();
+    if (this.mode === "edit" && this.surface === "verbatim") return this.textSurface?.field.value;
+    return this.ensureVimView()?.text();
+  }
+
+  /** The rendered pane's index, rebuilt whenever the pane itself has been replaced. */
+  private ensureVimView(): ViewSurface | undefined {
+    // The document pane *is* the rendered view: its own children are the blocks the walk reads.
+    const pane = this.elements["document"];
+    if (pane === undefined) return undefined;
+    if (this.vimView === pane && this.vimViewIndex !== undefined) return this.vimViewIndex;
+    const indexed = new ViewSurface(pane);
+    indexed.rebuild();
+    this.vimView = pane;
+    this.vimViewIndex = indexed;
+    return indexed;
+  }
+
+  private markEdited(): void {
+    this.dirty = true;
+    this.deps.setUnsavedEdits(true);
+    this.updateSaveState();
+  }
+
+  private dropVimSearch(): void {
+    this.vimHits = [];
+    this.vimActiveHit = -1;
+    this.vimCompiled = undefined;
+    this.vimBackward = false;
+    this.vimConfirm = undefined;
+    this.vimView = undefined;
+    this.vimViewIndex = undefined;
+    this.vim?.interceptKeys(undefined);
+    this.vim?.clearStatus();
+  }
+
+
   commandBarContents(): string[] {
-    return ["back", "home", "mode", "save", "config", "toc", "fullscreen", "comment"].map(
+    const held = ["back", "home", "mode", "save", "config", "toc", "fullscreen", "comment"].map(
       (key) => this.elements[key]?.className ?? "",
     );
+    // While the mode is up the row's two travel controls join the inventory; they are the bar's
+    // furniture only while it stands, so they leave with it.
+    return [...held, ...(this.vim?.controls() ?? [])];
   }
 
   /**
@@ -865,6 +1388,15 @@ export class Shell {
     return Boolean(this.deps.root.querySelector('input[type="search"], [data-role="search"]'));
   }
 
+  /**
+   * Retire the shell's furniture: the vim row and its ears go first, so a retired shell can never
+   * answer a key meant for the one standing where it stood.
+   */
+  dispose(): void {
+    this.vim?.dispose();
+    this.vim = undefined;
+  }
+
   async start(): Promise<void> {
     // Once, for the life of the shell: the listener watches the document, so the anchors
     // inside it can be replaced as often as the document is drawn.
@@ -922,6 +1454,9 @@ export class Shell {
       this.showNotice(String(error));
       return;
     }
+    // Vim belongs to one document: arriving anywhere else takes the mode down with it.
+    this.vim?.leave();
+    this.dropVimSearch();
     if (this.home === undefined) this.home = relativePath;
     if (options.replace) this.history.push(relativePath);
     else this.history.push(relativePath);
@@ -932,6 +1467,7 @@ export class Shell {
     this.rendered = this.deps.render(text);
     const view = this.elements["document"];
     if (view) view.innerHTML = this.rendered.html;
+    this.dropVimSearch();
     this.dirty = false;
     this.deps.setUnsavedEdits(false);
     this.updateSaveState();

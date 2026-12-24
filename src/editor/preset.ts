@@ -21,6 +21,7 @@ import { withoutGroups } from "@milkdown/utils";
 import { ourCodeBlockSchema } from "./code-block.js";
 import { historyPlugin, undoKeysPlugin } from "./history.js";
 import { tableKeys } from "./table-keys.js";
+import { vimMatchPlugin } from "./vim-edit.js";
 
 /**
  * What the editor is made of: commonmark with our code block in the preset's place, and
@@ -43,5 +44,8 @@ export function commonmarkWithOurCodeBlock() {
     tableKeys,
     historyPlugin,
     undoKeysPlugin,
+    // Vim's search marks ride with the editor everywhere it runs, including the scratch parser,
+    // where they simply never light: nothing highlights a snippet nobody searched.
+    vimMatchPlugin,
   ];
 }

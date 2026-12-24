@@ -169,6 +169,13 @@ comment board for questions asked from highlighted words. What each record means
 and how not to race an editor are in
 \`skill://rich-media-markdown/references/authoring.md\`, served by this server beside this one.
 
+## Vim, for whoever keeps their hands on the keyboard
+
+\`Command-/\` raises the **Vim Entry Bar** over the open document: motions, \`/\` search with \`n\`/
+\`N\` travel, \`:%s\` replace, surrounds, and \`:toc\`. \`Escape\` lowers it and puts focus back where
+it stood. The whole table lives in \`skill://rich-media-markdown/references/vim.md\`, read when
+somebody is about to use it rather than maintained here in passing.
+
 ## Starting it
 
 \`\`\`sh

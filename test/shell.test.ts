@@ -189,7 +189,13 @@ describe("the shell", () => {
     expect(shell.commandBarContents()).toHaveLength(8);
     expect(shell.commandBarContents().slice(0, 2)).toEqual(["bar-back", "bar-home"]);
     expect(shell.hasSearch()).toBe(false);
-    expect(dom.window.document.querySelector(".command-bar input")).toBeNull();
+    // The amended contract: no permanent search on the bar. The one input it may ever hold is
+    // vim's own transient entry field, and even that stands only while the mode is up.
+    const fields = [...dom.window.document.querySelectorAll<HTMLInputElement>(".command-bar input")];
+    expect(fields.filter((field) => !field.closest(".vim-bar"))).toHaveLength(0);
+    for (const field of fields) {
+      expect(field.closest<HTMLElement>(".vim-bar")?.hidden ?? true).toBe(true);
+    }
   });
 
   it("asks the host for full screen when the host has said it can", async () => {

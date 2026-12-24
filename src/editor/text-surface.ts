@@ -56,6 +56,8 @@ export interface TextSurface {
    * finds themselves mid-word in that paragraph rather than at the top of the file.
    */
   load(text: string, caret?: number): void;
+  /** An edit from outside the keyboard: one undo step, caret placed, change reported. */
+  applyEdit(next: string, caret?: number): void;
   /**
    * What it shows now, which is what a save writes.
    *
@@ -131,6 +133,15 @@ export function createTextSurface(host: HTMLElement, options: TextSurfaceOptions
 
   return {
     field,
+    /** An edit made by something other than a hand: one undo step, the caret placed, told out loud. */
+    applyEdit(next: string, caret?: number) {
+      history.push(current);
+      current = next;
+      field.value = next;
+      const at = Math.max(0, Math.min(next.length, caret ?? field.selectionStart ?? 0));
+      field.setSelectionRange?.(at, at);
+      options.onChange?.();
+    },
     load(text: string, caret?: number) {
       // Loading is not editing: the history starts clean, so undo after opening this document has
       // nothing behind it and says so.

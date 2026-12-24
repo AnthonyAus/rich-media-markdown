@@ -15,9 +15,39 @@ import type { Node } from "@milkdown/prose/model";
 import { setMarkdown } from "@milkdown/utils";
 
 import { applyFormat, formatState, type FormatKind, type FormatState } from "./format.js";
+import {
+  blockSpans, flatDocumentText, flatOffsetOf, locateFlat, vimApplyBlockEdits, vimBlockAt,
+  vimGotoHit, vimHeadingStep, vimHighlight, vimMove, vimSearch, vimSelectedRange,
+  type BlockGroup, type VimMotion, type VimSearchResult,
+} from "./vim-edit.js";
+import type { Compiled, Hit } from "../shell/vim/search.js";
 import { applyTable, tablePlace, type TableKind, type TablePlace } from "./table-edit.js";
 import { commonmarkWithOurCodeBlock } from "./preset.js";
 import { spliceSave, type BlockLayout, type SerialiseBlock } from "./save-path.js";
+
+/** Vim's operations over the live model; see `./vim-edit.ts` for what each owes. */
+export interface VimOps {
+  /** The document as one flat text: what search reads and substitution edits. */
+  text(): string;
+  /** Search it, matches mapped back into positions. */
+  search(compiled: Compiled): VimSearchResult;
+  /** Show matches as marks, one of them the current. */
+  highlight(hits: Hit[], active: number): void;
+  /** Put the caret on a hit and bring it into sight. */
+  gotoHit(hit: Hit): void;
+  /** A motion with its count. Viewport motions are the pane's business and land nowhere here. */
+  move(motion: VimMotion, count: number): void;
+  /** Step to the next or previous heading; false at the wall. */
+  headingStep(dir: 1 | -1): boolean;
+  /** What a mouse selection covers, in flat coordinates, or null when collapsed. */
+  selectedRange(): { from: number; to: number } | null;
+  /** Where the caret stands, in flat coordinates. */
+  caretFlat(): number;
+  /** The block a flat offset falls inside, with its text — edits replace whole blocks. */
+  blockAt(offset: number): { index: number; start: number; text: string } | null;
+  /** Replace whole blocks with parsed markdown, as one undoable step. */
+  applyBlockEdits(groups: BlockGroup[], caretFlatBefore: number): { caret: number } | { error: string };
+}
 
 export interface MilkdownEditor {
   /** Run one formatting control over the selection, and say whether it took. */
@@ -36,11 +66,15 @@ export interface MilkdownEditor {
   load(markdown: string): void;
   /** What a save would write: the file's bytes, with only the edit in them. */
   save(): string;
+  /** The document as it stands, for readers that only need the tree. */
+  docNode(): Node;
   /** Take the editor down. The host is the shell's, and it gets it back clean. */
   destroy(): void;
+  /** Vim's hands on the model, built once per editor and gone with it. */
+  vim(): VimOps;
 }
 
-export async function createMilkdownEditor(host: HTMLElement): Promise<MilkdownEditor> {
+export async function createMilkdownEditor(host: HTMLElement, root = true): Promise<MilkdownEditor> {
   const editor = await Editor.make()
     .config((ctx) => {
       ctx.set(rootCtx, host);
@@ -55,12 +89,57 @@ export async function createMilkdownEditor(host: HTMLElement): Promise<MilkdownE
 
   const view = () => editor.action((ctx) => ctx.get(editorViewCtx));
 
+  // The scratch parser: a second editor of the same parts on a host that appears nowhere, asked
+  // one snippet at a time for the nodes an edited block should become. Woken beside the real
+  // editor and ready long before any keystroke could ask; a snippet parsed before it wakes is
+  // refused plainly rather than guessed at. Only the root editor wakes one.
+  let scratch: MilkdownEditor | undefined;
+  if (root) {
+    void (async () => {
+      const hostless = globalThis.document.createElement("div");
+      try {
+        scratch = await createMilkdownEditor(hostless, false);
+      } catch {
+        scratch = undefined;
+      }
+    })();
+  }
+  const parseSnippet = (markdown: string): Node[] => {
+    if (scratch === undefined) throw new Error("the parser is still waking");
+    scratch.load(markdown);
+    return scratchTopLevel(scratch);
+  };
+
   const serialise: SerialiseBlock = (node: Node) =>
     editor.action((ctx) => {
       const schema = ctx.get(schemaCtx);
       const alone = schema.topNodeType.create(null, [node]);
       return ctx.get(serializerCtx)(alone!);
     });
+
+  const vim: VimOps = {
+    text: () => editor.action((ctx) => flatDocumentText(docOf(ctx))),
+    search: (compiled) => editor.action((ctx) => vimSearch(ctx, compiled)),
+    highlight: (hits, active) => editor.action((ctx) => vimHighlight(ctx, hits, active)),
+    gotoHit: (hit) => editor.action((ctx) => vimGotoHit(ctx, hit)),
+    move: (motion, count) => editor.action((ctx) => vimMove(ctx, motion, count)),
+    headingStep: (dir) => editor.action((ctx) => vimHeadingStep(ctx, dir)),
+    selectedRange: () => editor.action((ctx) => vimSelectedRange(ctx)),
+    caretFlat: () =>
+      editor.action((ctx) => {
+        const doc = docOf(ctx);
+        return flatOffsetOf(doc, blockSpans(doc), view().state.selection.from);
+      }),
+    blockAt: (offset) => editor.action((ctx) => vimBlockAt(ctx, offset)),
+    applyBlockEdits: (groups, caretFlatBefore) =>
+      editor.action((ctx) => {
+        try {
+          return vimApplyBlockEdits(ctx, parseSnippet, groups, caretFlatBefore);
+        } catch (fault) {
+          return { error: String(fault instanceof Error ? fault.message : fault) };
+        }
+      }),
+  };
 
   return {
     format: (kind) => editor.action((ctx) => applyFormat(ctx, kind)),
@@ -95,10 +174,31 @@ export async function createMilkdownEditor(host: HTMLElement): Promise<MilkdownE
       if (!layout) throw new Error("nothing was loaded, so there is nothing to save");
       return spliceSave(layout, view().state.doc, serialise);
     },
+    docNode: () => editor.action((ctx) => docOf(ctx)),
     destroy() {
       layout = undefined;
+      if (scratch !== undefined) {
+        const gone = scratch;
+        scratch = undefined;
+        void gone.destroy();
+      }
       void editor.destroy();
     },
+    vim: () => vim,
   };
+}
+
+/** The document a context holds, for the readers above that only need the tree itself. */
+function docOf(ctx: unknown): Node {
+  const view = (ctx as { get: (key: unknown) => unknown }).get(editorViewCtx) as { state: { doc: Node } };
+  return view.state.doc;
+}
+
+/** The top-level blocks a parsed snippet became, in order. */
+function scratchTopLevel(parsed: MilkdownEditor): Node[] {
+  const doc = parsed.docNode();
+  const out: Node[] = [];
+  for (let i = 0; i < doc.childCount; i += 1) out.push(doc.child(i));
+  return out;
 }
 

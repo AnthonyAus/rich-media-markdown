@@ -41,6 +41,19 @@ The part of a **Codeblock**'s info string after its language — where a **Codeb
 Preference** is written. An editor that reads only the language loses it.
 _Avoid_: attributes, options, flags
 
+**Vim Mode**
+A keyboard-only way of driving the View's own controls — motions, search with travel,
+surrounds and one ex command — raised by a chord on the open document and lowered by
+Escape. It belongs to that document alone: navigating away takes it down, and nothing
+it does is written unless the document is being edited.
+_Avoid_: modal editing, insert mode (this never inserts), neovim
+
+**Vim Entry Bar**
+The labelled row under the command bar that stands while **Vim Mode** is up: it shows
+`VIM`, echoes prompts and counts, carries the previous/next match icons, and says refusals
+in one line. It is furniture of the bar, never of the document.
+_Avoid_: cmdline, status line, vim prompt
+
 ## Storage
 
 **Storage**
