@@ -51,6 +51,14 @@ describe("surrounds detect, add, delete and change in source", () => {
     expect(result === null || "source" in result || "error" in result).toBe(true);
   });
 
+  it("sees pairs whose close wears a different face than their open", () => {
+    expect(deleteSurround("a (bold) word", 3, 7)?.source ?? "").toBe("a bold word");
+    expect(deleteSurround("a {bold} word", 3, 7)?.source ?? "").toBe("a bold word");
+    expect(deleteSurround("a <bold> word", 3, 7)?.source ?? "").toBe("a bold word");
+    expect(deleteSurround("a **bold** word", 4, 8)?.source ?? "").toBe("a bold word");
+    expect(detectSurround("a [text](target.md)", 3, 7)?.kind).toBe("link");
+  });
+
   it("names the wrappers it knows and refuses the rest", () => {
     expect(knownWrapper("`")).toBe(true);
     expect(knownWrapper("~")).toBe(true); // single tilde is its own wrapper here

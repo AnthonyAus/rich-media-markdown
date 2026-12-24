@@ -77,11 +77,13 @@ export function detectSurround(source: string, from: number, to: number): Detect
       if (at < open.length) continue;
       const slice = source.slice(at - open.length, at);
       if (slice !== open) continue;
-      // The close must answer it after the range, allowing the same one-space habit.
+      // The close must answer it after the range, allowing the same one-space habit. Its own
+      // shape decides what answers: a paren is closed by a paren, a quote by itself.
+      const closes = closingOf(open);
       for (const skipAfter of [0, 1]) {
         const closeAt = to + skipAfter;
-        const rest = source.slice(closeAt, closeAt + open.length);
-        if (rest !== open) continue;
+        const rest = source.slice(closeAt, closeAt + closes.length);
+        if (rest !== closes) continue;
         if (best !== null && best.open.length >= open.length) continue;
         best = {
           kind: "pair",

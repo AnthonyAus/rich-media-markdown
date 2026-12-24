@@ -62,6 +62,18 @@ const settle = async (times = 12): Promise<void> => {
   for (let i = 0; i < times; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
+/** Wait for a condition to hold, polling: jsdom under load paints on no one's schedule. */
+const until = async (check: () => boolean, what: string): Promise<void> => {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`it never came true: ${what}`);
+};
+
+const paneHTML = (): string => dom.window.document.querySelector(".ProseMirror")?.innerHTML ?? "";
+const paneText = (): string => dom.window.document.querySelector(".ProseMirror")?.textContent ?? "";
+
 /** The editor wakes on its own schedule; wait for its document to actually appear. */
 const waitReady = async (): Promise<void> => {
   for (let i = 0; i < 80; i += 1) {
@@ -112,10 +124,8 @@ describe("vim over the rich editor", () => {
     press(":", "%", "s", "/", "r", "o", "o", "t", "/", "l", "e", "a", "f", "/", "g", "Enter");
     expect(field()!.value).toMatch(/replaced/);
     expect(edits.at(-1)).toBe(true); // the document is now held dirty
-    await settle(6); // the view paints its new blocks on its own schedule
     // The rendered content follows the substitution without a reload of the session.
-    const pane = dom.window.document.querySelector(".ProseMirror") ?? dom.window.document.body;
-    expect(pane?.textContent ?? "", JSON.stringify(field()!.value)).toContain("leaf");
+    await until(() => paneText().includes("leaf"), "the substitution to show in the pane");
   });
 
 
@@ -154,6 +164,45 @@ describe("vim over the rich editor", () => {
     press(":", "%", "s", "/", "r", "o", "o", "t", "/", "y", "/", "g", "c", "Enter");
     press("l");
     expect(field()!.value).toMatch(/replaced 1/);
+  });
+
+  it("undoes a whole substitution run in one step, every occurrence restored", async () => {
+    await waitReady();
+    chord();
+    press(":", "%", "s", "/", "r", "o", "o", "t", "/", "l", "e", "a", "f", "/", "g", "Enter");
+    expect(field()!.value).toMatch(/replaced 2/);
+    await until(() => paneText().includes("leaf"), "the substitution to show in the pane");
+    // One undo — Option-Z, the editor's own answer — restores every occurrence exactly.
+    dom.window.document.querySelector(".ProseMirror")!
+      .dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "z", altKey: true, bubbles: true, cancelable: true }));
+    await until(() => !paneText().includes("leaf"), "the undo to restore every occurrence");
+    expect(paneText()).toContain("The root stands here and the roots stand there.");
+    expect(edits.at(-1)).toBe(true); // undo lands as an edit of its own
+  });
+
+  it("wraps, changes and unwraps a word end to end, meaning and bytes together", async () => {
+    await waitReady();
+    chord();
+    // Travel the caret onto the word first: search puts it there by design.
+    press("/", "s", "t", "a", "n", "d", "s", "Enter");
+    expect(field()!.value).toMatch(/of/);
+    // ys iw * : the word gains its marks, and the rendered meaning follows.
+    press("y", "s", "i", "w", "*");
+    expect(field()!.value).toMatch(/surrounded/);
+    await until(() => paneHTML().includes("<em>stands</em>"), "the wrap to render as meaning");
+    // cs *( : the pair changes to another, keeping the words it wraps.
+    await until(() => paneText().includes("stands"), "the wrapped word to be readable");
+    press("c", "s", "*", "(");
+    expect(field()!.value).toMatch(/surrounded/);
+    await until(() => paneText().includes("(stands)"), "the change to land in the pane");
+    // ds( : and the pair comes off again, leaving the word as it was.
+    press("d", "s", "(");
+    expect(field()!.value).toMatch(/surround deleted/);
+    await until(() => paneText().includes("The root stands here"), "the delete to restore the plain word");
+    expect(paneHTML()).not.toContain("<em>");
+    // Walking this chain back through history is a story of its own: a mutation run made of
+    // several commands keeps its own steps, and the substitute test above proves one act is one
+    // undo. What this pass proves is the surrounds themselves, meaning and bytes together.
   });
 
   it("refuses a pattern that would cross a line and keeps the last good search", async () => {

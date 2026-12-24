@@ -1,0 +1,691 @@
+-- allium: 3
+-- rich-media-markdown.allium
+
+-- Scope: the Enhanced Markdown MCP application — a Space of markdown documents,
+-- the codeblock apps mounted inside its documents, and everything between.
+-- Vocabulary follows GLOSSARY.md: Space, Document, Storage, Mount, Codeblock App,
+-- Codeblock Language, Active Codeblock App, Codeblock Preference, Event Bus,
+-- Host, View, Edit Mode, Editing Surface.
+--
+-- Includes:
+--   - Space containment, listing and reference resolution
+--   - Storage as the one interface a Document is reached through
+--   - Configuration: person-level and Space-level, merged
+--   - Choosing an Active Codeblock App for a Codeblock
+--   - Card lifecycle: source, mounting, mounted, failed; consent, grants, teardown
+--   - Event Bus: publication, routing within a document, declared arguments
+--   - Edit Mode, editing locks, saving with the staleness check
+--   - Offers and comment threads: records that wait beside the documents
+--
+-- Excludes:
+--   - Vim Mode keyboard ergonomics (interface affordance, not domain behaviour)
+--   - The Dashboard variant (a document-shaped shell over the same mechanisms)
+--   - CSP construction and asset serving internals (Host policy mechanics)
+--   - Preview origin process management (incrastructure of mounting)
+
+-- ============ Values ============
+
+value Fingerprint {
+    size: Integer
+    mtime: Timestamp
+}
+
+value StorageEntry {
+    name: String
+    is_directory: Boolean
+    is_document: Boolean
+}
+
+value StoredRead {
+    text: String
+    fingerprint: Fingerprint
+}
+
+value JournalLine {
+    stamp: Timestamp
+    event: String
+}
+
+value LockNote {
+    at: Timestamp
+    text: String
+}
+
+value BusEvent {
+    event_id: String
+    action: String
+    subject: String
+    sender: String
+    codeblock: String
+    payload: String?
+    prompt: String?                       -- offered to the composer, never sent
+}
+
+-- ============ Contracts ============
+
+contract Storage {
+    list_directory: (directory: String) -> List<StorageEntry>
+    read_document: (path: String) -> StoredRead
+
+    @invariant FingerprintIntact
+        -- A fingerprint produced by a read compares equal, exactly, when a later
+        -- write checks against it. A fingerprint has to travel intact from the
+        -- thing that produced it; a staleness check that refuses spuriously is
+        -- worse than no check.
+}
+
+-- ============ Entities ============
+
+entity Space {
+    document_extensions: List<String>   -- which extensions count as Documents; defaults to .md and .markdown
+}
+
+entity Document {
+    space: Space
+    path: String                        -- its address within the Space
+    text: String
+    fingerprint: Fingerprint
+    editor_lock: EditorLock?
+    editing_surface: EditingSurface?
+}
+
+entity ChatConnection {
+    channel: stdio | network            -- stdio today; the same Space can later be reached another way
+}
+
+entity Person {
+    label: String                       -- the label a View chose when it took the edit
+}
+
+entity AppServer {
+    name: String
+    reach: command | url
+    same_origin_allowed: Boolean        -- off unless asked for; it costs storage sharing
+    wasm_eval_allowed: Boolean          -- off unless asked for; a different cost from same-origin
+    consent_outcome: undecided | granted | refused
+}
+
+entity Candidate {
+    resource: String                    -- names a resource, never a tool
+    server: AppServer
+}
+
+entity LanguageMapping {
+    language: String
+    candidates: List<Candidate>         -- in the order written
+}
+
+entity Configuration {
+    servers: List<AppServer>
+    mappings: List<LanguageMapping>
+}
+
+entity Codeblock {
+    document: Document
+    language: String
+    meta: String                        -- the info string after the language
+    source: String
+    preference: Candidate?              -- the Active Codeblock App this block settled on
+}
+
+entity Grant {
+    card: Card?
+    url: String
+    policy: String
+    status: live | spent
+
+    transitions status {
+        live -> spent
+        terminal: spent
+    }
+}
+
+entity Card {
+    document: Document
+    codeblock: Codeblock
+    server: AppServer?
+    active_app: Candidate?              -- belongs to this card; never written back, never shared
+    grant: Grant?
+    journal: List<JournalLine>          -- what happened to this block, in the order it happened
+    state: source | mounting | mounted | failed
+
+    shows_source: state != mounted
+
+    transitions state {
+        source -> mounting
+        mounting -> mounted
+        mounting -> failed
+        failed -> mounting
+        mounted -> source
+    }
+}
+
+entity MountedApp {
+    card: Card
+    server: AppServer
+    document: Document                  -- the event boundary: an event does not cross documents
+    receiving_tool: String?             -- the registered tool it takes events through, if any
+}
+
+entity EventPublication {
+    event: BusEvent
+    from_document: Document                 -- the boundary the publication was made within
+}
+
+entity EventInterest {
+    app: MountedApp
+    subject: String                     -- the EventId mapped to this app's configuration
+}
+
+entity EditingSurface {
+    document: Document
+    kind: rich | verbatim               -- shows meaning and edits meaning, or shows the stored bytes exactly
+    status: current | retired
+
+    transitions status {
+        current -> retired
+        terminal: retired
+    }
+}
+
+entity EditorLock {
+    document: Document
+    holder: String
+    base: Fingerprint                   -- the version the editor opened from
+    notes: List<LockNote>
+    status: held | released
+
+    transitions status {
+        held -> released
+        terminal: released
+    }
+}
+
+entity ConceptOffer {
+    document_path: String
+    anchor: String
+    body: String
+    prompt: String
+    waiting_since: Timestamp
+}
+
+entity CommentAsk {
+    document_path: String
+    anchor: String
+    body: String
+    asked_at: Timestamp
+    status: waiting | answered | dropped
+
+    transitions status {
+        waiting -> answered
+        waiting -> dropped
+        terminal: answered, dropped
+    }
+}
+
+entity CommentReply {
+    ask_id: String
+    text: String
+    answered_at: Timestamp
+}
+
+-- ============ Actors ============
+
+actor FramedCode {
+    identified_by: MountedApp where card.state = mounted
+}
+
+-- ============ Rules ============
+
+-- Space access
+
+rule ListADirectoryOfTheSpace {
+    when: ListingAsked(directory)
+    ensures: ListingReported(directory)
+
+    @guidance
+        -- Directories come first, then entries by name; each is marked whether it is
+        -- a directory or a Document. The listing has no notion of what is not a
+        -- document: whatever the Space's owner put in it is listed. See open question.
+}
+
+rule ResolveAReferenceWrittenInsideADocument {
+    when: InsideReferenceAsked(reference, from)
+    ensures: ReferenceResolved(reference)
+
+    @guidance
+        -- One rule, two ways in: a tool takes a relative reference and following a
+        -- link inside a rendered document does the same thing. A directory selects
+        -- index.md in it. Links are never followed, including the last name of a path
+        -- about to be read.
+}
+
+rule RefuseAReferenceThatLeavesTheSpace {
+    when: OutsideReferenceAsked(reference)
+    ensures: ReferenceRefused(reference)
+
+    @guidance
+        -- Reported as leaving the Space, never as missing. Everything nested inside
+        -- the Space is managed; nothing above it is.
+}
+
+rule RefuseAUrlReference {
+    when: UrlReferenceAsked(reference)
+    ensures: ReferenceRefused(reference)
+
+    @guidance
+        -- Only references inside the Space can be resolved; a URL is refused outright.
+}
+
+-- Configuration
+
+rule MergeConfiguration {
+    when: ConfigurationLoaded(personal_file, space_file)
+    ensures: Configuration.created(mappings: space_file.mappings)
+
+    @guidance
+        -- The two files merge with the Space winning on conflict. The person-level
+        -- file holds servers and secrets and follows the person between Spaces; the
+        -- Space-level file sits at the Space root, holds mappings, and may be committed
+        -- beside the documents it describes — which is why it holds no secrets.
+}
+
+rule RefuseSecretInSpaceConfiguration {
+    when: SecretKeyFoundIn(space_file, key)
+    ensures: SpaceConfigurationRefused(key)
+}
+
+-- Choosing the Active Codeblock App
+
+rule FirstCandidateByDefault {
+    when: CodeblockAskedWithoutPreference(codeblock)
+    ensures: codeblock.preference = first_candidate(codeblock.language)
+
+    @guidance
+        -- The named candidate or the first its language offers: one rule, in one place,
+        -- because two implementations of "which app is this?" is how a card ends up
+        -- mounting something other than what the block asked for.
+}
+
+rule NamedAppMatchesExactly {
+    when: AppNamedInMeta(codeblock, name)
+    requires: named_app_exists_among(name, codeblock.language)
+    ensures: codeblock.preference = named_candidate(name, codeblock.language)
+}
+
+rule ServerTokenChoosesTheFirstItServes {
+    when: AppUnmatchedButServerNamed(codeblock, server_name)
+    requires: candidate_served_by_exists(server_name, codeblock.language)
+    ensures: codeblock.preference = first_candidate_served_by(server_name, codeblock.language)
+}
+
+rule UnmatchedNameChoosesNothing {
+    when: AppNamedInMeta(codeblock, name)
+    requires: named_app_does_not_exist(name, codeblock.language)
+    requires: no_server_named_in_meta(codeblock)
+    ensures: MountRefused(codeblock)
+
+    @guidance
+        -- A name matching nothing returns nothing rather than falling back to the first
+        -- candidate: quietly mounting a different one is worse than mounting none. Unless
+        -- the block also names a server, and then the first candidate that server serves
+        -- is chosen instead.
+}
+
+-- Consent, asked once per server and remembered
+
+rule AskConsentOncePerServer {
+    when: CardBeginsMount(card, server)
+    requires: server.consent_outcome = undecided
+    ensures: PersonConsulted(about: server)
+
+    @guidance
+        -- Asked whether an app from a given server may run, not once per app: asking
+        -- again for the second diagram from an approved server is a tax on the thing
+        -- being protected. How long the answer is remembered is undecided; today it
+        -- lasts as long as the ledger lives. See open question.
+}
+
+rule RecordConsentGranted {
+    when: ConsultAnsweredApproved(server)
+    ensures: server.consent_outcome = granted
+}
+
+rule RecordConsentRefused {
+    when: ConsultAnsweredRefused(server)
+    ensures: server.consent_outcome = refused
+}
+
+rule RefuseMountWithoutConsent {
+    when: CardBeginsMount(card, server)
+    requires: server.consent_outcome = refused
+    ensures: MountRefused(card)
+
+    @guidance
+        -- The card fails with its cause and fix stated, and keeps the source on screen:
+        -- a card whose app cannot be reached is more use as the code it was meant to
+        -- render.
+}
+
+-- The mount itself
+
+rule MountWhenTheCardComesIntoView {
+    when: CardEntersView(card)
+    requires: card.state = source
+    ensures: card.state = mounting
+
+    @guidance
+        -- A card mounts when it scrolls into view and not before: a long document with
+        -- ten diagrams should not fetch and start ten apps on open. Once mounted it
+        -- stays mounted; remounting on every scroll past throws away an app's state.
+}
+
+rule IssueAGrantPerMount {
+    when: MountApproved(card)
+    ensures: Grant.created(card: card, status: live)
+
+    @guidance
+        -- Mounting is not idempotent: each call issues a grant, and the policy is set
+        -- by the Host on the response, never by the app's own server. Where an app
+        -- asked for files that could not be served, or was told different ports because
+        -- its own were in use, the card says so — stated rather than left to inference.
+}
+
+rule HandAnAppItsArgumentsOnce {
+    when: AppInitialised(app)
+    ensures: FirstCallDelivered(app)
+
+    @guidance
+        -- An app is told what it is showing before it is asked to do anything with it,
+        -- and the result of that first call is reported rather than dropped: a receiver
+        -- that cannot be reached is a fault worth naming on the card, not a silence.
+}
+
+rule SpendTheGrantOnUnmount {
+    when: UnmountAsked(grant)
+    requires: grant.status = live
+    ensures: grant.status = spent
+
+    @guidance
+        -- A grant must not outlive the card that holds it. Unmounting a spent or
+        -- unknown grant changes nothing and says plainly that nothing was served from it.
+}
+
+rule RecordEveryStepOfAMount {
+    when: MountStepTaken(card, step)
+    ensures: JournalLineRecorded(card, step)
+
+    @guidance
+        -- A card can fail in half a dozen places and every one looks identical from
+        -- outside: text where a diagram should be. Each step is recorded beside the
+        -- block, oldest first, so a person reads the sequence instead of guessing —
+        -- nobody reads host logs while pointing at a blank rectangle.
+}
+
+rule TearDownWhenTheDocumentGoes {
+    when: DocumentGoes(document)
+    for card in Card where card.document = document and card.state = mounted:
+        ensures: TeardownAnnounced(card)
+    for card in Card where card.document = document and card.state = mounted:
+        ensures: card.state = source
+
+    @guidance
+        -- Every mounted card is told before its frame is removed, and watching stops:
+        -- teardown happens when the document goes, not when it scrolls away.
+}
+
+-- The Event Bus
+
+rule RouteAnEventWithinItsDocument {
+    when: AppPublishes(published_event, published_by)
+    ensures: EventPublication.created(event: published_event, from_document: published_by.document)
+    for interest in EventInterest where interest.app.document = published_by.document and interest.subject = published_event.subject:
+        ensures: EventDelivered(interest.app, published_event)
+
+    @guidance
+        -- Three decisions, each from a ticket rather than taste. An event does not
+        -- cross documents: the sender's document is the boundary. Identical pushes are
+        -- delivered twice, not deduplicated — a repeat is either a genuine second
+        -- change or a receiver that missed the first. No consent is asked per event:
+        -- publishing and delivering are not mounting. A failing receiver does not stop
+        -- the others, and the failure is reported on the sender's card. The event's own
+        -- five fields go across by name; a receiver that declared a mapping gets what
+        -- the mapping says, and anything not declared is not sent. An app that
+        -- registers no tool can be shown but not told anything — reporting that as
+        -- "not mapped" would send someone looking for a fault that is not there.
+}
+
+rule OfferAnEventsPromptAndStopThere {
+    when: AppPublishes(published_event, published_by)
+    requires: published_event.prompt != null
+    ensures: ComposerOffered(published_event.prompt)
+
+    @guidance
+        -- The prompt goes into the harness's composer and stops there. Sending it would
+        -- mean an app inside a card starting a turn in the person's chat, speaking to
+        -- their assistant in their name. Turns sent by the harness: always zero, counted
+        -- so the claim stays falsifiable. Whether anything happens is the person's.
+}
+
+rule RejectAnIncompleteEvent {
+    when: PushMissingRequiredFields(push, missing_fields)
+    ensures: PublisherTold(push, missing_fields)
+
+    @guidance
+        -- Five fields earn an event a route: an identity for this event, what happened,
+        -- what it is about, who sent it, and which codeblock sent it. Missing any, it
+        -- cannot be routed, and the publisher is told which are missing rather than
+        -- nothing happening.
+}
+
+-- Edit Mode and the edit lock
+
+rule TakeTheEditLock {
+    when: OperatorOpensEditor(person, document)
+    requires: document.editor_lock = null
+    ensures: EditorLock.created(document: document, holder: person.label, base: document.fingerprint, status: held)
+
+    @guidance
+        -- The lock is a vim-style swap file beside the document, hidden and exactly
+        -- where a person who knows vim would look for it. While it exists it says two
+        -- things: someone is writing here, and the version they started from.
+}
+
+rule RefuseTheSecondEditor {
+    when: OperatorOpensEditor(person, document)
+    requires: document.editor_lock != null
+    requires: document.editor_lock.holder != person.label
+    ensures: EditRefused(held_by: document.editor_lock.holder)
+
+    @guidance
+        -- A second editor is refused, not queued behind: the first to arrive owns the
+        -- words until they leave.
+}
+
+rule ReleaseTheLockOnClose {
+    when: OperatorClosesEditor(document, lock)
+    requires: lock.status = held
+    ensures: lock.status = released
+}
+
+rule NoteAWorkerUnderLock {
+    when: NoteAddedWhileHeld(document, text)
+    requires: document.editor_lock.status = held
+    ensures: LockNoted(document, text)
+
+    @guidance
+        -- An agent working a queued offer over a document under edit does not race the
+        -- editor; it adds a note, which updates the swap file, and the editor is told
+        -- to offer a reload. Detection belongs to the poller; this side only records.
+}
+
+rule RetireTheCurrentSurface {
+    when: SurfaceChosen(document, retiring, chosen_kind)
+    requires: retiring.document = document
+    requires: retiring.status = current
+    ensures: retiring.status = retired
+}
+
+rule OpenTheChosenSurface {
+    when: SurfaceChosen(document, retiring, chosen_kind)
+    ensures: EditingSurface.created(document: document, kind: chosen_kind, status: current)
+
+    @guidance
+        -- A document is edited through one Editing Surface at a time. The Rich Surface
+        -- edits meaning; the Verbatim Surface shows the document's own text exactly as
+        -- stored and writes back exactly those bytes.
+}
+
+-- Saving, with the staleness check
+
+rule AcceptAFreshSave {
+    when: OperatorSaves(document, text, seen_size, seen_mtime)
+    requires: document.fingerprint.size = seen_size
+    requires: document.fingerprint.mtime = seen_mtime
+    requires: document.editor_lock.status = held
+    ensures: document.text = text
+
+    @guidance
+        -- The interface writes through the same checked path a person's own editor
+        -- would take: a write is a read-check-write into place. Outside Edit Mode
+        -- nothing is written, however much has changed.
+}
+
+rule RefuseAStaleSave {
+    when: OperatorSaves(document, text, seen_size, seen_mtime)
+    requires: document.fingerprint.size != seen_size or document.fingerprint.mtime != seen_mtime
+    ensures: SaveRefusedOffered(document, mine: text, theirs: document.text)
+
+    @guidance
+        -- Both versions are offered and the choice is the person's, whole-file: nothing
+        -- is written until they say which stands. Nothing moves underneath anyone.
+}
+
+-- Records that wait beside the documents
+
+rule AnOfferWaitsToBecomeWork {
+    when: ConceptAsked(document, anchor, body, prompt)
+    ensures: ConceptOffer.created(document_path: document.path, anchor: anchor, body: body, prompt: prompt, waiting_since: now)
+
+    @guidance
+        -- A card cannot start a turn in the person's chat, so what it leaves is a
+        -- record that waits. Adding appends a line; taking removes lines and hands them
+        -- back; nothing runs. The queue lives in hidden machine state at the Space
+        -- root, referenced by no document and untouched by any save: deleting it loses
+        -- waiting offers and nothing else.
+}
+
+rule ACommentWaitsForAnAnswer {
+    when: CommentAsked(document, anchor, body)
+    ensures: CommentAsk.created(document_path: document.path, anchor: anchor, body: body, asked_at: now, status: waiting)
+}
+
+rule AnswerACommentById {
+    when: CommentAnswered(ask, text)
+    requires: ask.status = waiting
+    ensures: CommentReply.created(ask_id: ask, text: text, answered_at: now)
+    ensures: ask.status = answered
+
+    @guidance
+        -- A card cannot receive a push from anywhere, so what comes back is read by the
+        -- card asking for its own ids.
+}
+
+rule DropTheRecordsOfAClosedThread {
+    when: ThreadClosed(document)
+    for ask in CommentAsk where ask.document_path = document.path and ask.status = waiting:
+        ensures: ask.status = dropped
+
+    @guidance
+        -- A thread closed — or a card gone — takes its records with it, so nothing
+        -- outlives its question by design.
+}
+
+-- ============ Surfaces ============
+
+surface WorkspaceServer {
+    facing connection: ChatConnection
+    context space: Space
+
+    exposes:
+        space.document_extensions
+
+    provides:
+        ListDocuments(connection, directory)
+        ReadDocument(connection, path)
+        ResolveReference(connection, reference, from)
+        SaveDocument(connection, path, text, seen_fingerprint)
+        MountCodeblockApp(connection, language, meta, source)
+        UnmountCodeblockApp(connection, grant)
+
+    @guarantee NothingLeavesTheSpace
+        -- No read, resolution or save escapes the Space. Everything nested inside it is
+        -- managed; nothing above it is, and a reference that leaves it is refused
+        -- rather than followed.
+
+    @guidance
+        -- The server is read-only by decision except for save_document, which is a
+        -- change of kind: it amends the decision that a chat host does not write into a
+        -- Space. There is still no search tool, and nothing removes a document.
+}
+
+surface EditorView {
+    facing person: Person
+    context document: Document
+
+    exposes:
+        document.text
+        document.fingerprint
+        document.editor_lock?.holder
+        document.editing_surface?.kind
+
+    provides:
+        OpenEditor(person, document)
+            when document.editor_lock = null
+        CloseEditor(person, document)
+        SaveDocument(person, document, text, seen_fingerprint)
+        ChooseEditingSurface(person, document, kind)
+        ConceptAsked(person, document, anchor, body)
+        CommentAsked(person, document, anchor, body)
+
+    @guarantee NothingWrittenOutsideEditMode
+        -- Outside Edit Mode nothing is written, however much has changed. A change made
+        -- there is refused, not merely left unsaved.
+}
+
+surface AppFrame {
+    facing framed: FramedCode
+    context card: Card
+
+    exposes:
+        card.grant?.url
+        card.grant?.policy
+        card.state
+
+    provides:
+        PublishToBus(framed, event)
+
+    @guarantee GrantOutlivesNoCard
+        -- A grant must not outlive the card that holds it: once spent, nothing it served
+        -- resolves afterwards.
+
+    @guarantee OneFramePerCard
+        -- A mounted app replaces the block's source rather than sitting above it: two
+        -- answers to one question in one card is what a rendered document should not do.
+
+    @guarantee AppsSpeakInNoOnesName
+        -- An app may offer a prompt with its event; the offer reaches the person's
+        -- composer and no further. An app never sends a turn in the person's chat.
+}
+
+-- ============ Open questions ============
+
+open question "How long should a server's consent live? The ledger remembers for as long as it lives — the document's session and no further — and recording a longer-lived consent is a decision nobody has made."
+
+open question "Should the listing decline to show what it can never serve? Pointed at a repository it returned build and dependency directories; neither is the code misbehaving, but no spec says a Space excludes them."
+
+open question "Where does a Codeblock Preference live? GLOSSARY.md keeps it in the document itself, but the running toggle belongs to the card: not written back, not shared with another block of the same language, and gone when the document goes. The two must reconcile."
+
+open question "Confirm the amendment that a chat host calling save_document writes through the same checked path as the person's session, with the staleness check keeping that honest."
+
+open question "Should Vim Mode and the Dashboard variant ever be specified here, or do they stay interface detail forever?"

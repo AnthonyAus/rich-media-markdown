@@ -132,6 +132,8 @@ export function positionAtFlat(doc: Node, spans: BlockSpan[], offset: number): n
     if (node.isText) {
       const taken = node.text ?? "";
       if (remaining <= taken.length) {
+        // Walk into the run to exactly where the offset stands, then stop walking.
+        pos += remaining;
         settled = true;
         return;
       }
@@ -384,6 +386,9 @@ function rebindNode(node: Node, schema: unknown): Node {
 
 // ---- mutations --------------------------------------------------------------------------
 
+/** The last mutation's stamp, so the next one is always strictly later. */
+let mutationStamp = 0;
+
 export interface BlockGroup {
   readonly blockIndex: number;
   readonly markdown: string;
@@ -401,6 +406,7 @@ export function vimApplyBlockEdits(
   parseSnippet: (markdown: string) => Node[],
   groups: BlockGroup[],
   caretFlatBefore: number,
+  caretHintFlat?: number,
 ): { readonly caret: number } | { readonly error: string } {
   const view = viewOf(ctx);
   const doc = view.state.doc;
@@ -419,10 +425,21 @@ export function vimApplyBlockEdits(
     const span = spans[group.blockIndex]!;
     tr = tr.replaceWith(span.pmStart, span.pmStart + span.nodeSize, nodes);
   }
+  // History joins what arrives at the same instant into one act. Vim's mutations are separate
+  // acts even when keys fall fast between them, so each transaction carries a stamp that never
+  // repeats: one command, one undo step, whatever the clock's grain.
+  mutationStamp = Math.max(Date.now(), mutationStamp + 1);
+  tr.setTime(mutationStamp);
   const mapped = tr.mapping.map(caretBefore);
   view.dispatch(tr);
   // The caret is placed by a selection-only transaction: no steps, so history sees one change.
-  view.dispatch(freshTransaction(view.state).setSelection(cursorAt(view.state.doc, mapped)));
+  // A caller that knows where the caret should stand afterwards says so in the new document's
+  // own coordinates; without one, the person's place through the change is their caret's fate.
   const after = blockSpans(view.state.doc);
-  return { caret: flatOffsetOf(view.state.doc, after, mapped) };
+  const landing =
+    caretHintFlat === undefined
+      ? mapped
+      : positionAtFlat(view.state.doc, after, caretHintFlat);
+  view.dispatch(freshTransaction(view.state).setSelection(cursorAt(view.state.doc, landing)));
+  return { caret: caretHintFlat ?? flatOffsetOf(view.state.doc, after, mapped) };
 }

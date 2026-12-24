@@ -1205,48 +1205,48 @@ export class Shell {
       this.vim?.say("surrounds change the document: enter Edit first");
       return;
     }
-    const range = this.surroundRange(target);
-    if (range === null) {
-      this.vim?.say("name a target vim can see: selected text, iw, iW, or a line");
-      return;
-    }
+    const say = (text: string): void => this.vim?.say(text);
     if (this.surface === "verbatim") {
+      // The field holds the file's own text, so surrounds act on it exactly as written.
       const surface = this.textSurface;
       if (surface === undefined) return;
+      const range = this.surroundRange(target);
+      if (range === null) { say("name a target vim can see: selected text, iw, iW, or a line"); return; }
       const text = surface.field.value;
       const result =
         kind === "add" ? addSurround(text, range.from, range.to, token, target === "line")
         : kind === "delete" ? deleteSurround(text, range.from, range.to)
         : changeSurround(text, range.from, range.to, fromToken ?? "", token);
-      if (result === null) { this.vim?.say("nothing stands around these words"); return; }
-      if ("error" in result) { this.vim?.say(result.error); return; }
+      if (result === null) { say("nothing stands around these words"); return; }
+      if ("error" in result) { say(result.error); return; }
       surface.applyEdit(result.source, result.caret);
       this.markEdited();
-      this.vim?.say(kind === "delete" ? "surround deleted" : "surrounded");
+      say(kind === "delete" ? "surround deleted" : "surrounded");
       return;
     }
     const ops = this.editor?.vim();
     if (ops === undefined) return;
-    // Rich edit mode works on one block at a time: the caret's own block carries word targets,
-    // selections that reach across blocks are refused rather than guessed at.
-    const anchor = ops.blockAt(range.from);
-    const other = ops.blockAt(Math.max(range.from, range.to - 1));
-    if (anchor === null || other === null || anchor.index !== other.index) {
-      this.vim?.say("choose a target inside one block");
-      return;
-    }
-    const localFrom = range.from - anchor.start;
-    const localTo = range.to - anchor.start;
+    // Rich edit mode acts on each block's own markdown: pairs stand as marks and brackets there,
+    // not in the plain text the reader sees. The context names the block, its markdown, and the
+    // span the target means; one block at a time, never across the gaps.
+    const context = ops.surroundContext(target);
+    if (context === null) { say("name a target vim can see inside one block"); return; }
     const result =
-      kind === "add" ? addSurround(anchor.text, localFrom, localTo, token, target === "line")
-      : kind === "delete" ? deleteSurround(anchor.text, localFrom, localTo)
-      : changeSurround(anchor.text, localFrom, localTo, fromToken ?? "", token);
-    if (result === null) { this.vim?.say("nothing stands around these words"); return; }
-    if ("error" in result) { this.vim?.say(result.error); return; }
-    const applied = ops.applyBlockEdits([{ blockIndex: anchor.index, markdown: result.source }], anchor.start + result.caret);
-    if ("error" in applied) { this.vim?.say(applied.error); return; }
+      kind === "add" ? addSurround(context.markdown, context.from, context.to, token, target === "line")
+      : kind === "delete" ? deleteSurround(context.markdown, context.from, context.to)
+      : changeSurround(context.markdown, context.from, context.to, fromToken ?? "", token);
+    if (result === null) { say("nothing stands around these words"); return; }
+    if ("error" in result) { say(result.error); return; }
+    // The surround knows where its own result leaves the caret: say so, in the new document's
+    // coordinates, rather than letting the old caret guess its way through.
+    const applied = ops.applyBlockEdits(
+      [{ blockIndex: context.index, markdown: result.source }],
+      ops.caretFlat(),
+      context.start + result.caret,
+    );
+    if ("error" in applied) { say(applied.error); return; }
     this.markEdited();
-    this.vim?.say(kind === "delete" ? "surround deleted" : "surrounded");
+    say(kind === "delete" ? "surround deleted" : "surrounded");
   }
 
   /** What a surround would wrap: a mouse selection when asked, otherwise the word or line at hand. */

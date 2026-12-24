@@ -21,6 +21,8 @@ import {
   type BlockGroup, type VimMotion, type VimSearchResult,
 } from "./vim-edit.js";
 import type { Compiled, Hit } from "../shell/vim/search.js";
+import { alignPlainToSource } from "../shell/vim/align.js";
+import { wordAt } from "../shell/vim/words.js";
 import { applyTable, tablePlace, type TableKind, type TablePlace } from "./table-edit.js";
 import { commonmarkWithOurCodeBlock } from "./preset.js";
 import { spliceSave, type BlockLayout, type SerialiseBlock } from "./save-path.js";
@@ -45,8 +47,17 @@ export interface VimOps {
   caretFlat(): number;
   /** The block a flat offset falls inside, with its text — edits replace whole blocks. */
   blockAt(offset: number): { index: number; start: number; text: string } | null;
-  /** Replace whole blocks with parsed markdown, as one undoable step. */
-  applyBlockEdits(groups: BlockGroup[], caretFlatBefore: number): { caret: number } | { error: string };
+  /**
+   * What a surround would act upon, read against the block's own markdown: which block it is,
+   * where it starts in the flat text, the markdown itself, and the span the target names. Null
+   * when the target reaches across blocks, which surrounds never do.
+   */
+  surroundContext(target: "iw" | "iW" | "line" | "selection"): {
+    index: number; start: number; markdown: string; from: number; to: number;
+  } | null;
+  /** Replace whole blocks with parsed markdown, as one undoable step. A hint names where the
+   * caret should stand afterwards, in the new document's own coordinates. */
+  applyBlockEdits(groups: BlockGroup[], caretFlatBefore: number, caretHintFlat?: number): { caret: number } | { error: string };
 }
 
 export interface MilkdownEditor {
@@ -131,10 +142,45 @@ export async function createMilkdownEditor(host: HTMLElement, root = true): Prom
         return flatOffsetOf(doc, blockSpans(doc), view().state.selection.from);
       }),
     blockAt: (offset) => editor.action((ctx) => vimBlockAt(ctx, offset)),
-    applyBlockEdits: (groups, caretFlatBefore) =>
+    surroundContext: (target) => editor.action((ctx) => {
+      const doc = docOf(ctx);
+      const spans = blockSpans(doc);
+      if (spans.length === 0) return null;
+      const sel = view().state.selection;
+      const anchors = target === "selection" && !sel.empty
+        ? [flatOffsetOf(doc, spans, sel.from), flatOffsetOf(doc, spans, Math.max(sel.from, sel.to - 1))]
+        : [(() => { const f = flatOffsetOf(doc, spans, sel.from); return f; })()];
+      const homes = anchors.map((offset) => locateFlat(spans, offset));
+      if (homes[0]!.index !== homes[homes.length - 1]!.index) return null;
+      const index = homes[0]!.index;
+      const markdown = serialise(doc.child(index)) as unknown as string;
+      const plain = spans[index]!.text;
+      const map = alignPlainToSource(plain, markdown);
+      let from: number;
+      let to: number;
+      if (target === "line") {
+        from = 0;
+        to = markdown.length;
+      } else if (target === "selection") {
+        const a = homes[0]!.local;
+        const b = homes[homes.length - 1]!.local;
+        from = map[Math.min(a, b)] ?? 0;
+        to = (map[Math.max(a, b) + 1] ?? map[map.length - 1] ?? markdown.length);
+        // A selection landing wholly on inserted markup would name nothing; hold the wider edge.
+        if (to <= from) { from = map[a] ?? 0; to = Math.max(from + 1, map[a + 1] ?? markdown.length); }
+      } else {
+        const caret = map[homes[0]!.local] ?? 0;
+        const found = wordAt(markdown, caret, target === "iW");
+        if (found === null) return null;
+        from = found.from;
+        to = found.to;
+      }
+      return { index, start: spans[index]!.flatStart, markdown, from, to };
+    }),
+    applyBlockEdits: (groups, caretFlatBefore, caretHintFlat) =>
       editor.action((ctx) => {
         try {
-          return vimApplyBlockEdits(ctx, parseSnippet, groups, caretFlatBefore);
+          return vimApplyBlockEdits(ctx, parseSnippet, groups, caretFlatBefore, caretHintFlat);
         } catch (fault) {
           return { error: String(fault instanceof Error ? fault.message : fault) };
         }
