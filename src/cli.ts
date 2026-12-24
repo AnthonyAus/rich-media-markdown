@@ -11,9 +11,14 @@ import { FilesystemStorage } from "./storage/filesystem.js";
 import { createServer } from "./server/tools.js";
 import { PreviewsOrigin } from "./preview/server.js";
 import { loadConfiguration } from "./config/config.js";
+import { findAppOrigin } from "./mount/origin.js";
 import { candidatesFor, chooseCandidate } from "./config/choice.js";
 import { ServerPool } from "./client/pool.js";
 import { AppLoader } from "./mount/loader.js";
+import { announce, peerOrigins } from "./server/peers.js";
+import { attachToHub, holdResources, sharingAskedFor, withdrawSocket } from "./server/hub.js";
+import type { ToolDeps } from "./server/tools.js";
+import { lastUsedPorts, rememberPorts } from "./server/peers.js";
 
 /**
  * What was typed. The shape is `rich-media markdown mcp <directory>`, with flags before
@@ -37,6 +42,16 @@ function parseArguments(argv: string[]): Arguments {
 }
 
 async function main(argv: string[]): Promise<number> {
+  // Asked to share, so knock before building anything: whoever answers already holds the resources, and a second
+  // set of them would be the duplication this setting exists to remove.
+  if (sharingAskedFor()) {
+    try {
+      await attachToHub();
+      return 0;
+    } catch {
+      // Nobody holding yet — this copy serves, and says so plainly rather than failing quietly.
+    }
+  }
   const parsed = parseArguments(argv);
   const [role, transport] = parsed.words;
 
@@ -65,7 +80,9 @@ async function main(argv: string[]): Promise<number> {
   // The previews origin is a second listener on this same process, not a second program.
   // An app mounted in a card must be served from an origin that differs from ours, with a
   // policy set on the response; that listener is where such a document comes from.
-  const previews = new PreviewsOrigin();
+  // Numbers from last time, tried first: a host is told which addresses may frame us once and does not ask again,
+  // so binding fresh ones after a restart leaves open windows refusing the cards they mount.
+  const previews = new PreviewsOrigin({ prefer: lastUsedPorts() });
   const origin = await previews.start();
   // stdout belongs to the protocol. An operator reading a log can still see where it is.
   process.stderr.write(`Previews origin: ${origin}\n`);
@@ -74,13 +91,38 @@ async function main(argv: string[]): Promise<number> {
   // so mounting means fetching it from there and serving it from the origin above.
   const configuration = loadConfiguration(space);
   const pool = new ServerPool({ configuration: () => configuration });
-  const loader = new AppLoader({ pool, previews });
+  const loader = new AppLoader({
+    pool,
+    previews,
+    /** What the app declared beside its document, which becomes part of the policy we serve it under. */
+    declared: async (candidate) => (await pool.declaredFor(candidate)) ?? {},
+    // A per-server decision read from the entry that named the server. Nothing about a mount widens itself
+    // into asking for this; the configuration file has to say so.
+    sameOrigin: (candidate) => configuration.servers[candidate.server]?.allowSameOrigin === true,
+    unsafeEval: (candidate) => configuration.servers[candidate.server]?.allowUnsafeEval === true,
+    portNotes: (candidate) =>
+      pool.portNotes(candidate.server).map((note) => `${note.variable} ${note.wanted} -> ${note.given}`),
+    /**
+     * Where an app serves itself from, for the files its document names. Nothing tells us a port in
+     * general; what we have is what this server was configured with, so each entry that looks like a
+     * port is asked whether it serves the very document we were handed. See `src/mount/origin.ts`.
+     */
+    origin: async (candidate, document) => {
+      const entry = configuration.servers[candidate.server];
+      if (entry === undefined) return undefined;
+      if (entry.kind === "url") return entry.url.replace(/\/$/, "");
+      const ports = Object.values(entry.env ?? {})
+        .filter((value): value is string => typeof value === "string" && /^\d{2,5}$/.test(value))
+        .map((value) => Number(value));
+      return findAppOrigin({ ports, document });
+    },
+  });
 
-  const server = createServer({
+  const sessionDeps: ToolDeps = {
     space,
     storage: new FilesystemStorage(space),
     apps: {
-      mount: async (language, meta) => {
+      mount: async (language, meta, source) => {
         const candidate = chooseCandidate(configuration, language, meta);
         if (candidate === undefined) {
           const asked = /(?:^|\s)app=(\S+)/.exec(meta)?.[1];
@@ -92,11 +134,39 @@ async function main(argv: string[]): Promise<number> {
                 (offered.length > 0 ? ` It offers: ${offered.join(", ")}.` : " Nothing is mapped to it."),
           );
         }
-        return loader.load(candidate);
+        return loader.load(candidate, source);
       },
       unmount: (grant) => previews.revoke(grant),
     },
-  });
+    // Every slot's address, so a host knows which nested frames this View can place — each card lands on an
+    // origin of its own, and none of these exists until the process starts.
+    // Ours, plus any other live copy of us serving mounts elsewhere — a host gives one window's permission
+    // from the copy that served its resource, and cards can be mounted through another entirely.
+    previewOrigins: [...previews.origins, ...peerOrigins()],
+  };
+  rememberPorts(previews.origins);
+  const withdrawAnnouncement = announce(previews.origins);
+
+  // Sharing wanted means the first copy holds these resources and answers everyone else's conversation with a
+  // session of its own; a later copy hands what it was given straight across instead.
+  if (sharingAskedFor()) {
+    // A copy that was killed rather than asked to stop leaves its name behind, and a listener cannot take a
+    // socket that still has one — so the old name goes first, loudly enough that nothing else could be using it.
+    withdrawSocket();
+    const holder = holdResources((connection) => {
+      const shared = createServer(sessionDeps);
+      void shared.connect(new StdioServerTransport(connection, connection));
+    });
+    withdrawAnnouncement();
+    // This copy answers the window it was started for too, over its own pipe — holding the socket must not mean
+    // going quiet on the person who asked first.
+    const mine = createServer(sessionDeps);
+    void mine.connect(new StdioServerTransport());
+    holder.close(); // the socket is ours to keep while we live; closing here only removes the listener
+    holder.reopen();
+    process.stdin.on("end", () => holder.close());
+  }
+  const server = createServer(sessionDeps);
   const stdio = new StdioServerTransport();
   void server.connect(stdio);
 
@@ -106,19 +176,33 @@ async function main(argv: string[]): Promise<number> {
    * left to a promise from `connect()`, which resolves once the connection is *established*.
    */
   let shuttingDown = false;
-  const shutdown = () => {
+  // Awaited rather than fired off: exiting while the app servers are still being told to go leaves
+  // them running with their ports, which is how an orphan outlives every session that started it.
+  const shutdown = async (): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
-    void pool.close();
-    void previews.close();
+    try {
+      withdrawAnnouncement();
+    await pool.close();
+    } catch {
+      // A server already gone should not keep us here.
+    }
+    try {
+      await previews.close();
+    } catch {
+      // Same: the origin has nothing left to say.
+    }
     process.exit(0);
   };
   process.stdin.on("end", shutdown);
   process.stdin.on("close", shutdown);
 
+  // A signal is not a cheaper way of leaving; it is the way this process is killed by whoever
+  // supervises it. Closing only the previews origin here left every app server running — each
+  // holding the port it was configured to bind, which then made the *next* copy die on start with
+  // nothing but "Connection closed" to show for it. The same door as the host closing its end.
   const onSignal = () => {
-    void previews.close();
-    process.exit(0);
+    shutdown();
   };
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
