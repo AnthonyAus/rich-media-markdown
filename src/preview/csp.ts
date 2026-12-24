@@ -45,6 +45,16 @@ function only(domains: DeclaredDomains, key: keyof DeclaredDomains): string {
 }
 
 export interface PolicyOptions {
+  /**
+   * Whether scripts may be evaluated the way WebAssembly compilers require.
+   *
+   * The specification added `wasm-unsafe-eval` so that running compiled code need not mean opening every
+   * interpreter to injection — we send it. Measured on Chrome 159 it is ignored outright: a five-line
+   * instantiate test answers "refused" with the narrow token and "compiled" with `'unsafe-eval'`, so an app
+   * built for wasm either gets this or does not run at all. That makes it someone's decision rather than ours,
+   * and the same shape as `sameOrigin`: asked for in a configuration file, absent means no.
+   */
+  readonly unsafeEval?: boolean;
   /** Whether the app keeps its own origin. FreeHand's `same_origin`; it widens the sandbox directive only. */
   readonly sameOrigin?: boolean;
 }
@@ -59,7 +69,14 @@ export function composePolicy(
     : "sandbox allow-scripts";
   return (
     `${sandbox}; default-src 'none'; object-src 'none'; ` +
-    `script-src 'unsafe-inline' ${sources(declared, "resourceDomains", origin)}; ` +
+    // Two tokens an app cannot do without, and both narrower than they first look. `blob:` is where a worker
+    // built from code the page already holds comes from — refusing it fails a mount with nothing to read but
+    // "worker encountered an error". `wasm-unsafe-eval` permits compiling WebAssembly and nothing else: it is
+    // what the specification added so that running wasm need not mean `unsafe-eval`, which would open every
+    // interpreter to injection. Measured, not assumed: with either missing the diagram's renderer refuses to
+    // start, and with both present it reports its version normally.
+    `script-src 'unsafe-inline' blob: wasm-unsafe-eval${options.unsafeEval === true ? " 'unsafe-eval'" : ""} ` +
+      `${sources(declared, "resourceDomains", origin)}; ` +
     `style-src 'unsafe-inline' ${sources(declared, "resourceDomains", origin)}; ` +
     `img-src data: blob: ${sources(declared, "resourceDomains", origin)}; ` +
     `font-src data: ${sources(declared, "resourceDomains", origin)}; ` +

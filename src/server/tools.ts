@@ -7,6 +7,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { accepts } from "./arguments.js";
 import { resolveReference } from "../space/references.js";
 import { Space } from "../space/space.js";
 import type { Storage } from "../storage/storage.js";
@@ -19,11 +20,16 @@ export interface ToolDeps {
    * than failing with a TypeError from somewhere inside.
    */
   apps?: AppMounts;
+  /**
+   * The origin this session serves mounted apps from, named in the viewer's resource so a host knows
+   * the one frame it may place. Absent means nothing to name.
+   */
+  previewOrigins?: readonly string[];
 }
 
 /** What the mount tools need: the loader, the origin, and the configuration to choose from. */
 export interface AppMounts {
-  mount(language: string, meta: string): Promise<Loaded & { url: string }>;
+  mount(language: string, meta: string, source?: string): Promise<Loaded & { url: string }>;
   unmount(grant: string): boolean;
 }
 
@@ -34,7 +40,7 @@ export interface AppMounts {
  */
 import { chooseCandidate } from "../config/choice.js";
 import type { Loaded } from "../mount/loader.js";
-import { registerViewer, VIEWER_URI } from "./resource.js";
+import { registerViewer, type ViewerOptions, VIEWER_URI } from "./resource.js";
 import { registerSkill } from "./skill.js";
 import { SKILLS_EXTENSION, registerSkills, skillsExtensionDeclaration } from "./skills.js";
 import { APPS_EXTENSION, appsExtensionDeclaration } from "./apps.js";
@@ -50,7 +56,7 @@ export function uiMeta(): Record<string, unknown> {
   return { ui: { resourceUri: UI_RESOURCE_URI } };
 }
 
-export function createServer({ space, storage, apps }: ToolDeps): McpServer {
+export function createServer({ space, storage, apps, previewOrigins }: ToolDeps): McpServer {
   // The Skills extension is declared alongside the resources capability, which the specification
   // requires both of. A client issues skills/list and skills/get only after observing it.
   const server = new McpServer(
@@ -71,7 +77,7 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
   registerLocks(server, new LockStore(space.root));
   // The comment board: questions asked from words, answered by id, dropped when the thread closes.
   registerComments(server, CommentBoard.at(space.root));
-  registerViewer(server);
+  registerViewer(server, { previewOrigins });
   // The guidance travels with the server rather than in someone's home directory.
   registerSkill(server);
   registerSkills(server);
@@ -83,7 +89,10 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
       description:
         "List the documents of a directory in the Space. Directories come first. " +
         "A directory named '.' is the Space root.",
-      inputSchema: { directory: z.string().optional().describe("Directory relative to the Space root") },
+      inputSchema: accepts(
+        "list_documents",
+        { directory: z.string().optional().describe("Directory relative to the Space root") },
+      ),
       _meta: uiMeta(),
     },
     async ({ directory }) => {
@@ -91,7 +100,14 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
       const lines = entries.map(
         (entry) => `${entry.isDirectory ? "[dir] " : entry.isDocument ? "[doc] " : "[   ] "}${entry.name}`,
       );
-      return { content: [{ type: "text", text: lines.join("\n") || "(empty)" } ] };
+      // The text stays exactly as it has always been: the View parses those lines by position, and
+      // reformatting them once already cost a filename its first letter. What joins them is
+      // structure, so a caller who does not know where this Space lives can ask and be told rather
+      // than go looking through the repository that serves it.
+      return {
+        content: [{ type: "text", text: lines.join("\n") || "(empty)" }],
+        structuredContent: { spaceRoot: space.root, directory: directory ?? "." },
+      };
     },
   );
 
@@ -100,7 +116,10 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
     {
       title: "Read a document",
       description: "Read one document from the Space, byte for byte as it is stored.",
-      inputSchema: { path: z.string().describe("Path relative to the Space root") },
+      inputSchema: accepts(
+        "read_document",
+        { path: z.string().describe("Path relative to the Space root") },
+      ),
       _meta: uiMeta(),
     },
     async ({ path }) => {
@@ -125,10 +144,13 @@ export function createServer({ space, storage, apps }: ToolDeps): McpServer {
       description:
         "Resolve a relative reference inside the Space to a document. A directory " +
         "selects index.md. Only references inside the Space resolve.",
-      inputSchema: {
-        reference: z.string().describe("The relative reference"),
-        from: z.string().optional().describe("Directory the reference is written in"),
-      },
+      inputSchema: accepts(
+        "resolve_reference",
+        {
+          reference: z.string().describe("The relative reference"),
+          from: z.string().optional().describe("Directory the reference is written in"),
+        },
+      ),
       _meta: uiMeta(),
     },
     async ({ reference, from }) => {
@@ -164,26 +186,53 @@ function registerAppTools(server: McpServer, apps: AppMounts): void {
         "Serve a codeblock's app from this server's previews origin, and return the URL its " +
         "frame should load. The app's bytes come from the server that serves it; the policy is " +
         "set here, on the response.",
-      inputSchema: {
-        language: z.string().describe("The codeblock's language"),
-        meta: z
-          .string()
-          .optional()
-          .describe("The info string after the language, e.g. 'app=isometric-diagram'"),
-      },
+      inputSchema: accepts(
+        "mount_codeblock_app",
+        {
+          language: z.string().describe("The codeblock's language"),
+          meta: z
+            .string()
+            .optional()
+            .describe("The info string after the language, e.g. 'app=isometric-diagram'"),
+          source: z
+            .string()
+            .optional()
+            .describe(
+              "The block's own text, which an app that draws what it is handed can ask for by name",
+            ),
+        },
+      ),
       _meta: uiMeta(),
       annotations: { readOnlyHint: false, idempotentHint: false },
     },
-    async ({ language, meta }) => {
+    async ({ language, meta, source }) => {
       try {
-        const loaded = await apps.mount(language, meta ?? "");
+        const loaded = await apps.mount(language, meta ?? "", source);
+        // Named after the URL, because a reader told the card mounted and also that something was left
+        // behind needs both sentences rather than one of them inferred.
+        const said: { type: "text"; text: string }[] = [{ type: "text", text: loaded.url }];
+        if (loaded.missing.length > 0) {
+          said.push({
+            type: "text",
+            text: `Mounted, but ${loaded.missing.length} file${loaded.missing.length === 1 ? "" : "s"} it asked for could not be served: ${loaded.missing.join(", ")}. The card may not run completely.`,
+          });
+        }
+        if (loaded.ports !== undefined && loaded.ports.length > 0) {
+          said.push({
+            type: "text",
+            text: `The app was told different ports because it was configured with ones already in use: ${loaded.ports.join(", ")}.`,
+          });
+        }
         return {
-          content: [{ type: "text", text: loaded.url }],
+          content: said,
           structuredContent: {
             url: loaded.url,
             grant: loaded.grant,
             policy: loaded.policy,
             bytes: loaded.bytes,
+            // Named so a host can say what is missing instead of showing an app that fails quietly.
+            missingFiles: loaded.missing,
+            movedPorts: loaded.ports ?? [],
           },
         };
       } catch (error) {
@@ -202,7 +251,10 @@ function registerAppTools(server: McpServer, apps: AppMounts): void {
       description:
         "Revoke a grant so nothing it served resolves afterwards. Call it when a card goes away; " +
         "a grant must not outlive the card that holds it.",
-      inputSchema: { grant: z.string().describe("The grant mount_codeblock_app returned") },
+      inputSchema: accepts(
+        "unmount_codeblock_app",
+        { grant: z.string().describe("The grant mount_codeblock_app returned") },
+      ),
       _meta: uiMeta(),
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
