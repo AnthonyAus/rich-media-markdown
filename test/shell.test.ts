@@ -73,7 +73,7 @@ function makeShell(overrides: Partial<Parameters<typeof make>[0]> = {}) {
       return text;
     },
     render: simpleRenderer,
-    configuration: (): Configuration => ({ servers: { iso: { kind: "url", url: "http://x" } }, mappings: {} }),
+    configuration: (): Configuration => ({ servers: { iso: { kind: "url", url: "http://x", allowSameOrigin: false, allowUnsafeEval: false } }, mappings: {} }),
     faultsFor: async () => noneMapped,
     hasUnsavedEdits: () => false,
     setUnsavedEdits: () => undefined,
@@ -281,20 +281,21 @@ describe("the shell", () => {
     expect(asked[0]?.text).toContain("# Root");
   });
 
-  it("shows a codeblock's source and says when nothing is mapped to it", async () => {
+  it("shows a codeblock's source, and holds what to do behind an icon", async () => {
     // The first document alphabetically is not the one with a diagram in it.
     await shell.open("index.md");
     const card = dom.window.document.querySelector<HTMLElement>(".card");
     expect(card?.querySelector(".src")?.textContent).toContain("A -> B");
     expect(card?.dataset["unmapped"]).toBe("true");
-    expect(card?.querySelector(".unmapped")?.textContent).toContain("markdown-mcp.json");
+    expect(card?.querySelector(".card-info"), "the reason is reachable but not printed").not.toBeNull();
+    expect(card?.querySelector(".unmapped"), "and the old paragraph is gone").toBeNull();
   });
 
   it("says what an empty Space is and how to configure it", async () => {
     const empty = makeShell({
       list: async () => [],
       configuration: (): Configuration => ({
-        servers: { iso: { kind: "url", url: "http://x" } },
+        servers: { iso: { kind: "url", url: "http://x", allowSameOrigin: false, allowUnsafeEval: false } },
         mappings: { d2: [{ uri: "ui://a", server: "iso" }] },
       }),
     });

@@ -14,6 +14,10 @@ See proposal.md — Why. What shapes the approach is what already exists:
   its opening document this way.
 - **The skill is published with the server** — SKILL.md plus `references/`, manifest computed from
   the bytes served, and a guidance test that asserts every name the skill carries is load-bearing.
+- **The display mode is already held.** The View learns what the host has at the handshake
+  (`hostContext.availableDisplayModes`) and changes mode through `ui/request-display-mode`, the
+  host answering with the mode it *ended* in — not always the one asked for. The bar's fullscreen
+  control and the shell's fullscreen handling ride that same channel.
 - **The surfaces to teach already exist**: the command bar's eight controls, the comment thread,
   the card's candidate chooser, the TOC popup, the context-menu keys (ContextMenu / Shift+F10 /
   Cmd+Shift+M), and the byte-fidelity save path that only writes in Edit Mode on a person's save.
@@ -22,7 +26,8 @@ See proposal.md — Why. What shapes the approach is what already exists:
 
 **Goals:**
 
-- A request filed from either channel is performed by the View the person is looking at, once.
+- A request filed from either channel is performed by the View the person is looking at, once, in
+  the whole window when the host has one.
 - The walkthrough is honest: what it flashes is what happens, and what happens leaves no trace —
   the document ends byte for byte as it began.
 - The player knows nothing about this app: scripts in, surface adapter out, recipes as data served
@@ -104,6 +109,17 @@ nobody opens is machine state beside the documents, safe to delete with the boar
 `pending_teach` so the agent can say plainly that nobody has taught it yet. Expiry is a question of
 numbers later, like the frames-per-document ceiling.
 
+**D10 — Fullscreen first, and the mode is the person's afterwards.** A session asks for fullscreen
+before its first step, through the display-mode channel the shell already holds — no new protocol
+message. The ask is bounded: the host answers with the mode it ended in, and if that is not
+fullscreen — or the host has no fullscreen at all — the session performs in the mode it has.
+Teaching is never blocked by the window; a walkthrough that refuses to start because a host lacks
+a mode would be worse than a walkthrough in an inline frame. The alternative — restoring the
+previous mode when the session ends — was rejected: the person asked to be taught in the whole
+window and gets to keep it; leaving fullscreen is theirs to do, by the host's own gesture or the
+bar's control, once the cursor is gone. Escape's precedence is unchanged: one press ends the
+session, and the host's own Escape behaviour for fullscreen belongs to the host.
+
 ## Risks / Trade-offs
 
 - **A host swallows synthetic key events** (D5) → the FreeHand spike settles it before the player
@@ -117,6 +133,9 @@ numbers later, like the frames-per-document ceiling.
 - **Poll cost grows with the board** → the board holds waiting requests only, completed ones are
   removed, and the interval is the comment poll's. Cost at scale is the same fog entry as frames
   per document, not a new one.
+- **A host refuses fullscreen or lands elsewhere** (D10) → the session performs in the mode the
+  host has; the spike (1.1) confirms the request lands from a frame at all, and the refusal path
+  needs no special handling because the answer is already read as "the mode the host ended in".
 - **Recipes drift from the surfaces they teach** → the catalogue test walks every step target
   against the surface registry, so a renamed icon or moved chord fails the test, the way the
   guidance test fails on a renamed tool.

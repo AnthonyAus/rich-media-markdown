@@ -787,17 +787,50 @@ one ticket per session, research tickets excepted.
     is unaffected in principle — a node view is already the shape a mounted app needs
     — but T12 must know the editor is an assembly of milkdown, not one written here.
 
-- [ ] 1.17 **T17 — What does the `rich-media-dashboard` codeblock contain?**
+- [x] 1.17 **T17 — What does the `rich-media-dashboard` codeblock contain?**
   - Type: grilling (HITL). Blocked by: nothing. Feeds T12.
   - Settled already: the fence and its YAML layout are specifiable; what an operator
     can do on the canvas is fogged.
-  - Settle: the YAML schema — how an embedded app is referenced, whether by a
-    resource URI per T03's candidate rule or by a path; what "adaptive location"
-    means, whether named regions, a grid or coordinates; what a listed markdown
-    paragraph is, a reference to a region of a document or text of its own; what
-    focusing or expanding does; and who renders it, since `rich-media-dashboard` is a
-    built-in renderer rather than a mapped **Codeblock App** — the first of its kind
-    here, so T07's card and this variant have to agree on what a codeblock is.
+
+    **Decision.** Resolved 2026-12-23 over four rounds of grilling. A dashboard is
+    not a mode, a variant or a second server: it is a codeblock with a layout in it.
+
+    1. **The fence is the whole record.** A `rich-media-dashboard` fence holds YAML —
+       a grid (twelve columns by default), an optional height, and cells. Placement
+       lives in the file and nowhere else: not in configuration, not in a sidecar,
+       not in the session. A cell is an app (`lang`, plus a candidate `app` named as
+       the configuration names it, the first candidate when none is named) or a
+       paragraph (`doc: notes/x.md#section`, read from the Space, never copied into
+       the fence).
+    2. **Coordinates are free but grid-bound.** `x`/`y`/`w`/`h` are integers in grid
+       units, never pixels, so a different monitor changes the drawing and not the
+       file — which is what "adaptive" turned out to mean, and the answer is that
+       nothing in the file adapts. No two cells overlap; gaps are fine; the canvas
+       grows right and down to its outermost cell and scrolls inside beyond the
+       height.
+    3. **A cell is a codeblock.** Its address is `<path>#cell:<id>`, and that is what
+       mounting, consent per server, the five fault states and an event's `codeblock`
+       field carry. This is the agreement T07's card and the dashboard had to reach:
+       a codeblock is a container with true source underneath, whether or not anything
+       mounts, and it can be smaller than a fence.
+    4. **Failure is scoped to where it happened.** A fence that will not parse shows
+       its source whole with the fault named — placement cannot be trusted, so half a
+       board would be a fiction. A cell that parses but names something broken refuses
+       only itself.
+    5. **The canvas is read-only as to content and writable as to placement.** No cell
+       is added, removed or retyped from the board; cells move and resize in Edit
+       Mode's Rich Surface and nowhere else, a drop marks the document dirty, and Save
+       is the person's to press. The write is a splice into that fence's body, so
+       T13's byte fidelity holds and the document is not re-serialised to move a cell.
+       A save over a broken fence warns and writes anyway.
+    6. **No focus, and no second variant.** Expand is the only enlargement; focus waits
+       for the tickets that would use it. And with the dashboard a fence there is
+       nothing for `rich-media dashboard mcp` to do, so the two-variants line above is
+       retired: one server, one UI resource, one tool surface.
+
+    **Handed on.** `add-dashboard-canvas` carries all of it. T12's cut is untouched —
+    the change is additive and depends on nothing archived except the write path.
+
 - [x] 1.18 **T18 — Where does the Codeblock Preference live now?**
   - Type: grilling (HITL). Blocked by: nothing. Refines T04; feeds T12.
   - T16 found that milkdown's code block node holds one attribute, `language`; it

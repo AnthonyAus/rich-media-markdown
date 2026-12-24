@@ -66,7 +66,7 @@ const MAPPING = {
     d2: [{ uri: "ui://fake/viewer.html", server: "fake-app" }],
   },
   servers: {
-    "fake-app": { kind: "command", command: process.execPath, args: [FIXTURE], env: {}, cwd: undefined },
+    "fake-app": { kind: "command", command: process.execPath, args: [FIXTURE], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false },
   },
 };
 

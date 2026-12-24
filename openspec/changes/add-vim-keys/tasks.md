@@ -120,6 +120,12 @@ the requirement a task serves is named where it is not obvious from the task its
   `:toc`, and a CRLF document saved after a mutation with `git diff` showing only the intended
   bytes. Results recorded beneath this task, as prior changes did.
 
+- **Which surface holds the keyboard.** `add-editing-surfaces-toggle` gives Edit Mode two surfaces
+  over one document — the Rich Surface (milkdown) and the Verbatim Surface, a plain editable field
+  holding the file's own text. A keystroke controller has to ask which one has focus before it acts:
+  motions and ex commands mean something in one and not in the other, and `Shell.currentSurface` is
+  where that answer lives. Whichever change lands second wires the check.
+
 ## Workflow follow-up
 
 - Sync the `document-viewer` delta into the main spec and archive this change when 9.1 is

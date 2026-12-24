@@ -1,4 +1,7 @@
 import { JSDOM } from "jsdom";
+import { createServer } from "node:net";
+import type { AddressInfo } from "node:net";
+import { MOUNT_SLOTS, PreviewsOrigin } from "../src/preview/server.js";
 import { describe, expect, it } from "vitest";
 
 const dom = new JSDOM(`<!doctype html><html><body><div id="app"></div></body></html>`);
@@ -85,6 +88,17 @@ describe("a card", () => {
     expect(c.state).toBe("failed");
     expect(c.element.querySelector(".card-failure")?.textContent).toContain("cannot be reached");
     expect(c.sourceIsVisible).toBe(true);
+  });
+
+  it("shows only the app once it has mounted, and brings the source back when it goes", () => {
+    const c = card();
+    c.beginMount();
+    c.markMounted(dom.window.document.createElement("iframe"));
+    expect(c.element.querySelector("iframe"), "the app is on screen").not.toBeNull();
+    expect(c.sourceIsVisible, "and the block's own text is not beside it").toBe(false);
+    c.unmount();
+    expect(c.element.querySelector("iframe"), "the app went away").toBeNull();
+    expect(c.sourceIsVisible, "so the source comes back rather than having been thrown out").toBe(true);
   });
 
   it("goes back to source when unmounted", () => {
@@ -254,5 +268,112 @@ describe("a card's height", () => {
     const frame = dom.window.document.createElement("iframe");
     c.markMounted(frame);
     expect(frame.style.height).toBe("");
+  });
+});
+
+describe("a block's history, kept beside the block", () => {
+  it("records what happened, and offers it behind an icon rather than in print", () => {
+    const block1 = card();
+    block1.record("asked isometric's server for an app");
+    block1.record("served from http://127.0.0.1:9/w/abc");
+    expect(block1.history).toHaveLength(2);
+    expect(block1.element.textContent, "nothing is printed into the card by default").not.toContain("http://127.0.0.1:9");
+    const button = block1.element.querySelector<HTMLButtonElement>(".card-diary")!;
+    expect(button, "offered somewhere on the card").not.toBeNull();
+    expect(button?.getAttribute("aria-label")).toBe("What happened to this block");
+    button.click();
+    const lines = [...block1.element.querySelectorAll(".diary-popup li")].map((item) => item.textContent);
+    expect(lines.join(" | ")).toContain("served from http://127.0.0.1:9/w/abc");
+    block1.element.querySelector<HTMLButtonElement>(".diary-close")?.click();
+    expect(block1.element.querySelector(".diary-popup"), "and closes again").toBeNull();
+  });
+
+  it("keeps the history with the card it belongs to, not with the page", () => {
+    const earlier = card();
+    const later = card();
+    earlier.record("only mine");
+    expect(later.history).toEqual([]);
+  });
+});
+
+describe("the pale band a card offers its questions in", () => {
+  it("holds whatever may be asked about it, and is made only when there is something to ask", () => {
+    const untouched = card();
+    expect(untouched.element.querySelector(".card-band"), "a card with nothing to say shows no stripe").toBeNull();
+
+    const spoken = card();
+    spoken.record("served from http://127.0.0.1:9/w/abc");
+    const band = spoken.element.querySelector<HTMLElement>(".card-band")!;
+    expect(band, "one band across the top of the card").not.toBeNull();
+    expect(band.querySelector<HTMLButtonElement>(".card-diary")?.getAttribute("aria-label")).toBe(
+      "What happened to this block",
+    );
+    // Above the source rather than inside it: the band frames the answer instead of joining the question.
+    expect(spoken.element.firstElementChild, "and comes before what the card says").toBe(band);
+  });
+});
+
+describe("the band's colour belongs to a question having been asked", () => {
+  it("is unmarked while nothing is open, and marked once something is", () => {
+    const spoken = card();
+    spoken.record("served from http://127.0.0.1:9/w/abc");
+    const band = spoken.element.querySelector<HTMLElement>(".card-band")!;
+    // A pale stripe above every codeblock would be a border on the person's own text, so there is no fill
+    // until an icon has actually been pressed.
+    expect(band.dataset["open"], "nothing asked yet").toBeUndefined();
+
+    spoken.element.querySelector<HTMLButtonElement>(".card-diary")!.click();
+    expect(band.dataset["open"], "asked").toBe("true");
+    expect(spoken.element.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+
+    spoken.element.querySelector<HTMLButtonElement>(".diary-close")!.click();
+    expect(band.dataset["open"], "and unmarked again once answered").toBeUndefined();
+  });
+});
+
+describe("a card reconsidering its measure when the surface changes shape", () => {
+  it("scales a height an app reported rather than trusting it forever", () => {
+    const framed = card();
+    const frame = framed.element.ownerDocument.createElement("iframe");
+    Object.defineProperty(framed.element, "clientWidth", { value: 600, configurable: true });
+    framed.markMounted(frame, 400);
+    expect(framed.element.dataset["height"]).toBe("400");
+
+    Object.defineProperty(framed.element, "clientWidth", { value: 900, configurable: true });
+    framed.relayout();
+    // Proportional rather than re-measured: a cross-origin document will not say how tall it has become, and
+    // inventing a number would answer a question nobody asked.
+    expect(Number.parseInt(framed.element.dataset["height"] ?? "", 10)).toBeGreaterThan(400);
+    expect(frame.style.height).toBe(`${framed.element.dataset["height"]}px`);
+  });
+
+  it("leaves a card whose app said nothing to the stylesheet", () => {
+    const fluid = card();
+    const frame = fluid.element.ownerDocument.createElement("iframe");
+    fluid.markMounted(frame);
+    Object.defineProperty(fluid.element, "clientWidth", { value: 1200, configurable: true });
+    fluid.relayout();
+    expect(fluid.element.dataset["height"], "no measure was ever reported").toBeUndefined();
+    expect(frame.style.height, "and nothing is invented for it").toBe("");
+  });
+});
+
+describe("the numbers mounts land on", () => {
+  it("offers the ones used last before taking any the system will hand out", async () => {
+    const busy = createServer();
+    await new Promise<void>((resolve) => busy.listen(0, "127.0.0.1", resolve));
+    const taken = (busy.address() as AddressInfo).port;
+    const previews = new PreviewsOrigin({ prefer: [taken, 51001] });
+    try {
+      await previews.start();
+      const ports = previews.origins.map((origin) => Number(/:(\d+)$/.exec(origin)?.[1]));
+      // The first choice belonged to somebody else, so it fell back rather than refusing to serve at all.
+      expect(ports).not.toContain(taken);
+      expect(ports.length).toBe(MOUNT_SLOTS);
+      expect(new Set(ports).size).toBe(MOUNT_SLOTS);
+    } finally {
+      await previews.close();
+      busy.close();
+    }
   });
 });

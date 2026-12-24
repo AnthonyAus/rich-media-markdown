@@ -12,7 +12,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { SKILL_DESCRIPTION, SKILL_NAME, skillDocument } from "./guidance.js";
+import {
+  AUTHORING_BODY,
+  SKILL_DESCRIPTION,
+  SKILL_NAME,
+  skillDocument,
+} from "./guidance.js";
 
 export const SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
 export const SKILL_ROOT = `skill://${SKILL_NAME}`;
@@ -35,6 +40,16 @@ export function skillFiles(): SkillFile[] {
     {
       uri: `${SKILL_ROOT}/references/mapping-apps.md`,
       text: mappingApps(),
+      mimeType: "text/markdown",
+    },
+    {
+      uri: `${SKILL_ROOT}/references/authoring.md`,
+      text: authoring(),
+      mimeType: "text/markdown",
+    },
+    {
+      uri: `${SKILL_ROOT}/references/using-the-view.md`,
+      text: usingTheView(),
       mimeType: "text/markdown",
     },
     {
@@ -77,6 +92,15 @@ export function frontmatterOf(): Record<string, string> {
 
 function skillMd(): string {
   return skillDocument();
+}
+
+/**
+ * What a document means once someone starts writing to it, kept out of `SKILL.md` because nobody
+ * needs it to make their first call correctly. It is served by this server beside the main file, so
+ * the pointer in `SKILL.md` leads somewhere real rather than somewhere guessed at.
+ */
+function authoring(): string {
+  return `${AUTHORING_BODY}\n`;
 }
 
 /**
@@ -155,6 +179,55 @@ except the origin serving the card. A self-contained single-file viewer needs no
 An app fetching assets from elsewhere loads halfway and fails quietly unless its server
 declares those domains or a trust flag covers it — see what the viewer fetches before
 concluding the mapping itself is wrong.
+`;
+}
+
+/**
+ * What a person sitting in front of the view meets, and what their keys do.
+ *
+ * Worth serving rather than printing into SKILL.md: this is detail nobody acts on until they are
+ * looking at the thing, and the manifest already carries one digest per file so a host can
+ * fetch exactly what a question needs. Written for someone about to use it, not for a maintainer.
+ */
+function usingTheView(): string {
+  return `# Using the view
+
+What appears on screen, and the handful of keys that change it. Nothing here needs doing before
+reading a document; it is written for the moment something looks wrong or a key does something
+unexpected.
+
+## What a card is
+
+A fenced block whose language has an app mapped becomes a **card**: the app draws inside it and
+the block's own text goes out of sight. That is deliberate — the drawing is the answer, the code
+is the question, and showing both makes a reader work out which to act on. Unmounting brings the
+text back, because nothing is deleted to make room.
+
+The card's band (its thin strip above the content) holds three questions, each answered in place:
+
+- **ⓘ** why the card says what it says — a refusal, a missing permission, a file we could not serve.
+- **?** what happened to this block: when it asked, where it was served from, whether its ports
+  were moved, how many lines were handed over. The history belongs to the card, not the page, so
+  opening another document does not erase it.
+- The app picker, when more than one app is mapped to a language. The choice belongs to that card
+  alone and is forgotten with the document.
+
+## Keys
+
+| Key | What it does |
+| --- | --- |
+| \`Escape\` | Undoes the last thing the command bar did. Full screen returns to inline, an open panel closes, Edit returns to View. Inside a text field Escape means leaving the field instead, and leaves the document alone. |
+| \`⌘⇧M\` / \`Context-menu\` / \`F10\` | Comments on the selection under the pointer. |
+| \`Enter\` | Confirms what a dialog has typed, unless Shift is held. |
+
+Full screen asks the host rather than resizing itself, so whether a diagram grows with the window
+depends on that app; ours scales what it reports rather than inventing a height.
+
+## Before asking why something failed
+
+Read the card's history first. It records being asked, being served, any ports moved, and how
+many lines reached the app — which separates "never mounted", "mounted but empty" and "mounted and
+waiting on you", the three things that all look like a blank rectangle.
 `;
 }
 

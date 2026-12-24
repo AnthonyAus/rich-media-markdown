@@ -431,7 +431,11 @@
               transparent); padding: .25rem .5rem; text-align: start; vertical-align: top; }
       .document-view th { background: color-mix(in srgb, currentColor 7%, transparent); }
       .body { display: flex; flex: 1; min-height: 0; }
-      .tree { inline-size: 15rem; overflow: auto; border-inline-end: 1px solid
+      /* On the right, and shut until asked for. The document is the thing opened here; a column of file
+         names beside it earns its room only when somebody is looking for another one, so it is offered
+         rather than assumed — and on the trailing edge when it does come back, because reading order
+         runs to the document first. */
+      .tree { order: 2; inline-size: 15rem; overflow: auto; border-inline-start: 1px solid
               color-mix(in srgb, currentColor 18%, transparent); padding: .4rem; }
       .tree button { display: block; inline-size: 100%; text-align: start; font: inherit;
                      border: 0; background: none; padding: .1rem .2rem; cursor: pointer; }
@@ -440,6 +444,148 @@
          the pinned bar off the screen with it — measured, not assumed. */
       .document { flex: 1; min-inline-size: 0; min-height: 0; display: flex; }
       .document-view { flex: 1; overflow: auto; padding: .8rem 1.2rem; }
+      /* The verbatim surface: the document's own text, and it looks like it. Proportional type
+         under a document whose spacing is part of what is being edited would misreport it, so the
+         pane takes the file's own measure — monospace, no wrapping opinion, and as tall as the
+         pane rather than as tall as the content. */
+      [data-surface="verbatim"] .document-view { display: flex; padding: 0; }
+      /* The consent question, asked beside the block rather than over it. A modal would cover the
+         very document being waited on, in a frame whose size someone else chose; this sits where the
+         source is, takes the document's own measure, and leaves when it is answered. */
+      /* What a mounted card shows. The app is the answer; the source beside it is the question, and
+         showing both makes a person work out which of them they should act on. Unmounting brings the
+         text back, which is why this keys off the card's state rather than removing anything. */
+      .card[data-state="mounted"] > .src { display: none; }
+      /* A frame fills the width it is given and takes a height from the viewport rather than from a number
+         measured once. Nothing in here used to size an app at all, which left it at a browser's default box
+         that stayed that way however the surface changed shape — going full screen and back left every diagram
+         the same size, because nothing had ever been asked what size it should be now. An app that reports a
+         height still wins, and the stylesheet only says what to do when nobody did. */
+      .card[data-state="mounted"] > iframe {
+        display: block;
+        inline-size: 100%;
+        block-size: min(70vh, 60rem);
+        border: 0;
+        background: transparent;
+      }
+      .card-bar { position: relative; }
+      /* One band across the top of a card holds every way of asking about it. Taken from FreeHand's widget
+         banner — #fbf3cf behind #4a4321 — because an aside has to read as an aside in either theme rather
+         than as more of the card, and two bare circles in a corner do not manage that: they read as decoration
+         until someone notices them. The words travel with the icon instead of replacing it. */
+      /* Unfilled until something is asked: a pale stripe above every codeblock is a border on the person's
+         own text, and yellow that means nothing stops meaning anything by the second block. */
+      .card-band {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem;
+        align-items: center;
+        font: 400 12px/1.4 ui-monospace, monospace;
+      }
+      .card-band[data-open="true"] {
+        padding: .25rem .5rem;
+        background: #fbf3cf;
+        color: #4a4321;
+        border-block-end: 1px solid rgba(74, 67, 33, .28);
+      }
+      .card-band[hidden] { display: none; }
+      .card-band > button {
+        border: 1px solid rgba(74, 67, 33, .45);
+        background: transparent;
+        color: #4a4321;
+        border-radius: 999px;
+        padding: 0 .45rem;
+        font: inherit;
+        cursor: pointer;
+      }
+      .card-band > button:hover { background: rgba(74, 67, 33, .12); }
+      /* What an icon says is part of the band it came from: the words run across its own width beneath the
+         row of them, instead of a second box floating over the person's text somewhere else on screen. */
+      .card-band > .info-popup, .card-band > .diary-popup {
+        position: static;
+        flex-basis: 100%;
+        inline-size: auto;
+        max-inline-size: none;
+        margin-block-start: .3rem;
+        padding: .35rem 0 0;
+        border: 0;
+        border-block-start: 1px solid rgba(74, 67, 33, .28);
+        background: transparent;
+        color: inherit;
+        inset: auto;
+        z-index: auto;
+      }
+      /* Only the open band's buttons take its ink; unasked, they are ordinary controls again. */
+      .card-band[data-open="true"] > button { border-color: rgba(74, 67, 33, .45); color: #4a4321; }
+      /* The reason a language has no app, held behind an icon in the corner of the block rather than
+         printed among the person's own lines. */
+      /* Left unstyled here: whatever a card is asked about sits in the band above it, in the band's colours. */
+      .info-popup {
+        position: absolute;
+        inset-block-start: 100%;
+        inset-inline-end: 0;
+        z-index: 20;
+        inline-size: min(24rem, 80vw);
+        margin-block-start: .25rem;
+        padding: .5rem .6rem;
+        border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+        border-radius: .3rem;
+        background: Canvas;
+        color: CanvasText;
+        box-shadow: 0 2px 10px color-mix(in srgb, currentColor 20%, transparent);
+        font-family: var(--ui-font, inherit);
+        text-align: start;
+      }
+      .info-popup-head { display: flex; align-items: start; gap: .5rem; }
+      .info-popup-head strong { flex: 1; }
+      .info-popup p { margin: .35rem 0 0; }
+      /* Which apps a language has, listed when asked. The one in use is marked rather than moved:
+         moving it would suggest the list is ordered by something. */
+      .app-list { margin: .35rem 0 0; padding-inline-start: 1rem; }
+      .app-list li[data-in-use="true"]::after { content: " · in use"; opacity: .7; }
+      .info-close {
+        border: 0;
+        background: transparent;
+        font: inherit;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 .15rem;
+      }
+      .consent-ask {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        margin: .6rem 0;
+        padding: .5rem .7rem;
+        border-inline-start: 3px solid color-mix(in srgb, currentColor 40%, transparent);
+        background: color-mix(in srgb, currentColor 6%, transparent);
+        font-family: var(--ui-font, inherit);
+      }
+      .consent-ask p { margin: 0; flex: 1; }
+      .consent-ask button { font: inherit; padding: .2rem .6rem; cursor: pointer; }
+      .text-surface {
+        flex: 1;
+        inline-size: 100%;
+        min-block-size: 100%;
+        box-sizing: border-box;
+        margin: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        caret-color: #c00;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: .9rem;
+        line-height: 1.45;
+        padding: .8rem 1.2rem;
+        resize: none;
+        white-space: pre;
+        overflow-wrap: normal;
+        tab-size: 4;
+      }
+      .text-surface:focus { outline: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+                          outline-offset: -2px; }
+      /* Read-only says why beside itself rather than only refusing the keystrokes. */
+      .text-surface[data-read-only="true"] { opacity: .75; cursor: default; }
       .config-panel, .toc-panel { padding: .6rem; overflow: auto; }
       .notice { padding: .4rem .6rem; background: color-mix(in srgb, currentColor 8%, transparent); }
       .card { border: 1px solid color-mix(in srgb, currentColor 20%, transparent);

@@ -79,12 +79,13 @@ describe("servers and candidates", () => {
       args: ["--stdio"],
       env: { A: "1" },
       cwd: "/tmp",
+      allowSameOrigin: false, allowUnsafeEval: false,
     });
   });
 
   it("parses a url entry as a connection rather than a launch", () => {
     write(personal, { servers: { remote: { url: "http://localhost:1234/mcp" } } });
-    expect(load().servers["remote"]).toEqual({ kind: "url", url: "http://localhost:1234/mcp" });
+    expect(load().servers["remote"]).toEqual({ kind: "url", url: "http://localhost:1234/mcp", allowSameOrigin: false, allowUnsafeEval: false });
   });
 
   it("refuses an entry naming neither", () => {
@@ -161,5 +162,45 @@ describe("faults", () => {
     });
     const faults = new ConfigurationFaults(load(), unreachable);
     expect((await faults.forLanguage("svg")).filter((f) => f.code === "server-unreachable")).toHaveLength(0);
+  });
+});
+
+describe("a server deciding whether its cards keep their own origin", () => {
+  // Written into the Space rather than passed as an object, since that is where a person would write it.
+  const withEntry = (entry: unknown) => {
+    const written = path.join(root, "markdown-mcp.json");
+    write(written, { servers: { app: entry }, mappings: {} });
+    return loadConfiguration(space, { personalPath: personal });
+  };
+
+  it("is off unless someone writes it down, which is what makes granting it a decision", () => {
+    expect(withEntry({ kind: "command", command: "node", cwd: root }).servers["app"]!.allowSameOrigin).toBe(false);
+    expect(withEntry({ kind: "url", url: "http://127.0.0.1:9/x" }).servers["app"]!.allowSameOrigin).toBe(false);
+  });
+
+  it("is honoured when asked for, and read as nothing but true or false", () => {
+    expect(
+      withEntry({ kind: "command", command: "node", cwd: root, allowSameOrigin: true }).servers["app"]!
+        .allowSameOrigin,
+    ).toBe(true);
+    // A truthy word would let `"false"` through the one door this setting exists to control.
+    expect(() => withEntry({ kind: "command", command: "node", allowSameOrigin: "yes" })).toThrow(ConfigError);
+    expect(() => withEntry({ kind: "command", command: "node", allowSameOrigin: null })).toThrow(ConfigError);
+  });
+});
+
+describe("A server allowing WebAssembly to be compiled for its apps", () => {
+  it("is off unless written down, refused unless boolean, and read as itself", () => {
+    const file = (entry: unknown) => {
+      const written = path.join(root, "markdown-mcp.json");
+      write(written, { servers: { app: entry }, mappings: {} });
+      return loadConfiguration(space, { personalPath: personal });
+    };
+    expect(file({ kind: "command", command: "node", cwd: root }).servers["app"]!.allowUnsafeEval).toBe(false);
+    expect(
+      file({ kind: "command", command: "node", allowUnsafeEval: true }).servers["app"]!.allowUnsafeEval,
+    ).toBe(true);
+    // Two permissions in one file must not be able to trade places with each other.
+    expect(() => file({ kind: "command", command: "node", allowUnsafeEval: "yes" })).toThrow(ConfigError);
   });
 });

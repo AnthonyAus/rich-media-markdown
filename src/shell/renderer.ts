@@ -73,7 +73,13 @@ export const simpleRenderer: Renderer = (markdown) => {
     leading.push(renderFrontMatter(frontMatter));
   }
 
-  const lines = body.split("\n");
+  // A file written on Windows keeps its `\r`, and `.` in a regular expression never matches one.
+  // Without stripping it here, `# Heading\r` fails every branch below — its heading pattern cannot
+  // reach `$` past the carriage return, and its trim is not empty — and the paragraph branch pushes
+  // an empty paragraph without moving, which spins forever. The lines are matched without it; the
+  // document itself is never rewritten, because rendering is a way of showing the file, not a way
+  // of writing it.
+  const lines = body.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
   const out: string[] = [...leading];
   let index = 0;
 
@@ -118,6 +124,7 @@ export const simpleRenderer: Renderer = (markdown) => {
       continue;
     }
     const paragraph: string[] = [];
+    const start = index;
     while (
       index < lines.length &&
       (lines[index] ?? "").trim().length > 0 &&
@@ -127,6 +134,9 @@ export const simpleRenderer: Renderer = (markdown) => {
       paragraph.push(lines[index] ?? "");
       index += 1;
     }
+    // A line no branch claimed is still not a reason to spin. Every pass through this loop has to
+    // move past at least one line, or a document stalls here for ever and takes the process with it.
+    if (index === start) index += 1;
     out.push(`<p>${inline(paragraph.join(" "))}</p>`);
   }
 

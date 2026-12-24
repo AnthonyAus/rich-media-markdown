@@ -146,12 +146,18 @@ describe("the shape of the bar", () => {
     // The bar's own controls, not everything nested in it: the formatting palette is the bar's
     // second line, and its letters are not marks with a name on them.
     const controls = Array.from(root.querySelectorAll<HTMLButtonElement>(".command-bar > button"));
-    // Ten, and nine in the list: Abort is drawn and hidden outside edit mode, because a control
-    // that appears when it is needed is a control nobody has learned to find. The reload door
-    // came later by decision — what is on screen was read at one moment, and documents keep
-    // being written by everyone but this view.
-    expect(controls.length).toBe(10);
+    // Eleven, and nine in the list: Abort and the surface control are drawn and hidden outside edit
+    // mode, because a control that appears when it is needed is a control nobody has learned to
+    // find. The reload door came later by decision — what is on screen was read at one moment, and
+    // documents keep being written by everyone but this view. The surface control is the newest of
+    // the two: Edit Mode holds two surfaces over one document, and in View there is nothing to
+    // choose between.
+    // Twelve now: the file list joined them, and unlike the two before it starts shut — a column of every
+    // name in the Space in front of a document somebody opened to read it is a decision made for them.
+    expect(controls.length).toBe(12);
+    expect(control(root, "files").dataset["role"], "the door to the file list").toBe("files");
     expect(control(root, "abort").hidden).toBe(true);
+    expect(control(root, "surface").hidden, "no choice between surfaces while reading").toBe(true);
     for (const control of controls) {
       const role = control.dataset["role"];
       expect(control.querySelector("svg"), `${role} is drawn`).toBeTruthy();
@@ -162,6 +168,19 @@ describe("the shape of the bar", () => {
       // Words beside the mark would make the bar a sentence rather than a strip of controls.
       expect(control.textContent, `${role} carries no words`).toBe("");
     }
+  });
+
+  it("carries the surface control only while a document is being edited", async () => {
+    const { dom, shell, root } = make();
+    await shell.start();
+    expect(control(root, "surface").hidden).toBe(true);
+    shell.setMode("edit");
+    await settle();
+    expect(control(root, "surface").hidden, "two surfaces to choose between while editing").toBe(false);
+    expect(control(root, "surface").dataset["surface"]).toBe("rich");
+    shell.setMode("view");
+    await settle();
+    expect(control(root, "surface").hidden).toBe(true);
   });
 
   it("names the comment control for what a click will do, not for what it is", async () => {
@@ -180,5 +199,51 @@ describe("the shape of the bar", () => {
     shell.setMode("edit");
     await settle();
     expect(control(root, "mode").getAttribute("aria-label")).toBe("View");
+  });
+});
+
+
+describe("Escape walks back through what the bar did", () => {
+  it("takes full screen back to inline, which is what the key means to somebody reading", async () => {
+    const asked: string[] = [];
+    const { dom, shell, root } = make({
+      displayModes: () => ({ available: ["inline", "fullscreen"], current: "inline" }),
+      setDisplayMode: async (mode: string) => {
+        asked.push(mode);
+      },
+    });
+    await shell.start();
+    await settle();
+    const press = (): void => {
+      dom.window.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    };
+    // Nothing has been done yet, so there is nothing to take back rather than something to undo wrongly.
+    press();
+    expect(asked).toEqual([]);
+    control(root, "fullscreen").click();
+    await settle();
+    press();
+    await settle();
+    expect(asked, "one Escape gives back the way it came").toEqual(["fullscreen", "inline"]);
+  });
+
+  it("leaves a field alone, because Escape there means leaving the field", async () => {
+    const asked: string[] = [];
+    const { dom, shell, root } = make({
+      displayModes: () => ({ available: ["inline", "fullscreen"], current: "inline" }),
+      setDisplayMode: async (mode: string) => {
+        asked.push(mode);
+      },
+    });
+    await shell.start();
+    await settle();
+    control(root, "files").click();
+    const writing = dom.window.document.createElement("textarea");
+    root.appendChild(writing);
+    writing.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await settle();
+    expect(asked, "typing was never touched, so nothing of the document's moved").toEqual([]);
+    const tree = root.querySelector(".tree") as HTMLElement | null;
+    expect(tree?.hidden, "the column opened by the button stayed open").toBe(false);
   });
 });

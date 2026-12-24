@@ -18,7 +18,7 @@ const MAPPED: Configuration = {
       command: "isometric",
       args: [],
       env: {},
-      cwd: undefined,
+      cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false,
     },
   },
   mappings: { d2: [{ uri: "ui://d23d/isometric-scene", server: "isometric-diagram" }] },
@@ -138,21 +138,26 @@ describe("cards in a document", () => {
     expect(torn).toEqual(["d2"]);
   });
 
-  it("leaves an unmapped block alone and says what to do", async () => {
+  it("leaves an unmapped block alone, saying what to do only when asked", async () => {
     const { shell } = make();
     await shell.start();
     await shell.open("other.md");
     expect(shell.cards2).toHaveLength(1);
     expect(shell.cards2[0]?.element.dataset["unmapped"]).toBe("true");
-    expect(shell.cards2[0]?.element.querySelector(".unmapped")?.textContent).toContain("Add a mapping");
+    // The file's own text gains nothing: what used to be a paragraph here is now behind the icon.
+    expect(shell.cards2[0]?.element.querySelector(".src")?.textContent ?? "", "the block keeps its own bytes").toContain("X --> Y");
+    expect(shell.cards2[0]?.sourceIsVisible, "and nothing was written into them").toBe(true);
+    expect(shell.cards2[0]?.element.querySelector(".info-popup"), "and nothing is offered unasked").toBeNull();
+    shell.cards2[0]!.element.querySelector<HTMLButtonElement>(".card-info")?.click();
+    expect(shell.cards2[0]!.element.querySelector(".info-popup p")?.textContent).toContain("Add a mapping");
   });
 });
 
 describe("the chooser in a document", () => {
   const TWO_CANDIDATES: Configuration = {
     servers: {
-      "isometric-diagram": { kind: "command", command: "iso", args: [], env: {}, cwd: undefined },
-      "other-app": { kind: "command", command: "other", args: [], env: {}, cwd: undefined },
+      "isometric-diagram": { kind: "command", command: "iso", args: [], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false },
+      "other-app": { kind: "command", command: "other", args: [], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false },
     },
     mappings: {
       d2: [
@@ -262,7 +267,7 @@ describe("the chooser in a document", () => {
     );
   });
 
-  it("says so when nothing is mapped, in the bar rather than nowhere", async () => {
+  it("holds what to do behind an icon when nothing is mapped, rather than printing it", async () => {
     const app = dom.window.document.getElementById("app")!;
     app.innerHTML = "";
     const shell = new Shell({
@@ -285,7 +290,7 @@ describe("the chooser in a document", () => {
     await shell.start();
     await shell.open("index.md");
     const element = shell.cards2[0]!.element;
-    expect(element.querySelector(".chooser-none")?.textContent).toBe("no app mapped");
-    expect(element.querySelector(".chooser-fix")?.textContent).toContain("markdown-mcp.json");
+    expect(element.querySelector(".card-info"), "one icon rather than two printed sentences").not.toBeNull();
+    expect(element.querySelector(".card-chooser")?.textContent ?? "", "with no sentence printed beside it").not.toContain("Add a mapping");
   });
 });

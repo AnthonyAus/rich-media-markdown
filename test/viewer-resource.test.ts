@@ -1,6 +1,17 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import path from "node:path";
+import { tmpdir } from "node:os";
+
+interface Registered {
+  metadata: Record<string, unknown>;
+  // Called the way the SDK calls it; typed loosely here because what matters is the document it returns.
+  readCallback: (...args: unknown[]) => Promise<unknown>;
+}
+import { announce, peerOrigins } from "../src/server/peers.js";
 import { describe, expect, it } from "vitest";
-import { readViewer, VIEWER_MIME_TYPE, VIEWER_URI, viewerPath } from "../src/server/resource.js";
+import { readViewer, registerViewer, VIEWER_MIME_TYPE, VIEWER_URI, viewerPath } from "../src/server/resource.js";
 
 describe("the View as a resource", () => {
   it("is declared under the ui:// scheme the specification requires", () => {
@@ -55,5 +66,65 @@ describe("the inlined bundle", () => {
     const script = /<script[^>]*>([\s\S]*?)<\/script>/.exec(text)?.[1] ?? "";
     expect(script.length).toBeGreaterThan(0);
     expect(() => new Function(script)).not.toThrow();
+  });
+});
+
+
+describe("The View names the one nested frame it places", () => {
+  /**
+   * A host applies the strictest reading to a view that declares nothing: `frame-src 'none'`, which
+   * blocks every card and shows "This content is blocked". That is not a refusal from us — it is a
+   * permission we never asked for, and asking now names the origin this session serves mounts from.
+   */
+  it("declares the previews origin, because wildcards are refused and guessing would overreach", async () => {
+    const server = new McpServer({ name: "probe", version: "0.0.0" });
+    registerViewer(server, { previewOrigins: ["http://127.0.0.1:59999", "http://127.0.0.1:60000"] });
+    // Read back through the SDK's own registry rather than a field of our own: what matters is what
+    // would go over the wire, and that is assembled from here.
+    const held: { _registeredResources: Record<string, Registered> } = server as never;
+    const entry = held._registeredResources[VIEWER_URI]!;
+    expect(entry.metadata._meta).toMatchObject({ ui: { csp: { frameDomains: ["http://127.0.0.1:59999", "http://127.0.0.1:60000"] } } });
+    const read = (await entry.readCallback(new URL(VIEWER_URI), {})) as { contents: { _meta?: unknown }[] };
+    expect(read.contents[0]?._meta, "named on the document too, where a host looks before framing").toMatchObject({
+      ui: { csp: { frameDomains: ["http://127.0.0.1:59999", "http://127.0.0.1:60000"] } },
+    });
+  });
+
+  it("says nothing about frames when there are none to place", async () => {
+    const server = new McpServer({ name: "probe", version: "0.0.0" });
+    registerViewer(server);
+    const held: { _registeredResources: Record<string, Registered> } = server as never;
+    const entry = held._registeredResources[VIEWER_URI]!;
+    expect((entry.metadata._meta as { ui?: Record<string, unknown> }).ui?.["csp"], "nothing named, so a host stays strict").toBeUndefined();
+  });
+});
+
+describe("several copies of us, one window", () => {
+  it("announces where it serves mounts, and reads back what the others said", async () => {
+    const directory = path.join(tmpdir(), `peers-${process.pid}`);
+    mkdirSync(directory, { recursive: true });
+    try {
+      const withdraw = announce(["http://127.0.0.1:41000", "http://127.0.0.1:41001"], directory);
+      // A copy still running: this process is not it, so its addresses are somebody else's to use.
+      writeFileSync(path.join(directory, `${spawn(process.execPath, ["-e", "setTimeout(() => {}, 4000)"]).pid}.json`), JSON.stringify({ pid: process.pid, origins: [] }));
+      expect(peerOrigins(directory)).toEqual([]);
+
+      const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 4000)"]);
+      writeFileSync(
+        path.join(directory, `${other.pid}.json`),
+        JSON.stringify({ pid: other.pid, origins: ["http://127.0.0.1:41999"] }),
+      );
+      expect(peerOrigins(directory)).toContain("http://127.0.0.1:41999");
+
+      // One we killed left a name behind: declaring an address nobody answers would be worse than silence.
+      writeFileSync(path.join(directory, "999999.json"), JSON.stringify({ pid: 999999, origins: ["http://x"] }));
+      expect(peerOrigins(directory).some((o) => o === "http://x")).toBe(false);
+
+      withdraw();
+      expect(existsSync(path.join(directory, `${process.pid}.json`))).toBe(false);
+      other.kill("SIGKILL");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

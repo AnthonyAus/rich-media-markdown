@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { accepts } from "./arguments.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { uiMeta } from "./tools.js";
 
@@ -114,7 +115,11 @@ export class CommentBoard {
       .filter((row): row is Row & { kind: "ask" } => row.kind === "ask")
       .filter((ask) => !answered.has(ask.id))
       .filter((ask) => document === undefined || ask.document === document)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      // Ordered by the moment they were made, and left alone when those moments are equal: rows sit
+      // in this file in the order they arrived, and a stable sort keeps that. Breaking the tie on an
+      // identifier instead decided it by whichever half of a random pair sorted lower, so two answers
+      // made in the same millisecond could read back upside down.
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map(({ kind: _kind, ...rest }) => { void _kind; return rest; });
   }
 
@@ -142,7 +147,8 @@ export class CommentBoard {
     return rows
       .filter((row): row is Row & { kind: "reply" } => row.kind === "reply")
       .filter((row) => wanted === undefined || wanted.has(row.commentId))
-      .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+      // The same rule as pending asks: time first, arrival second, never the identifier.
+      .sort((a, b) => a.at.localeCompare(b.at))
       .map(({ kind: _kind, ...rest }) => { void _kind; return rest; });
   }
 
@@ -165,11 +171,14 @@ export function registerComments(server: McpServer, board: CommentBoard): void {
       description:
         "Put a question asked from highlighted words on this Space's comment board, waiting for " +
         "an answer. The card that asked reads its answers back by id.",
-      inputSchema: {
-        document: z.string().describe("The document the words were highlighted in, relative to the Space"),
-        anchor: z.string().describe("The words that were highlighted"),
-        body: z.string().optional().default("").describe("What the person wrote, if anything"),
-      },
+      inputSchema: accepts(
+        "send_comment",
+        {
+          document: z.string().describe("The document the words were highlighted in, relative to the Space"),
+          anchor: z.string().describe("The words that were highlighted"),
+          body: z.string().optional().default("").describe("What the person wrote, if anything"),
+        },
+      ),
     },
     async ({ document, anchor, body }) => {
       const ask = await board.ask({ document, anchor, body: body ?? "" });
@@ -185,9 +194,12 @@ export function registerComments(server: McpServer, board: CommentBoard): void {
     {
       title: "List pending comments",
       description: "The questions waiting for a first answer on the comment board, oldest first.",
-      inputSchema: {
-        document: z.string().optional().describe("Only asks from this document, relative to the Space"),
-      },
+      inputSchema: accepts(
+        "pending_comments",
+        {
+          document: z.string().optional().describe("Only asks from this document, relative to the Space"),
+        },
+      ),
     },
     async ({ document }) => {
       const asks = await board.pending(document);
@@ -206,10 +218,13 @@ export function registerComments(server: McpServer, board: CommentBoard): void {
       description:
         "Answer a question on the comment board. The card that asked reads answers back by id; " +
         "answering an id that is not on the board says so rather than landing unheard.",
-      inputSchema: {
-        id: z.string().describe("The comment ask being answered"),
-        text: z.string().describe("The answer"),
-      },
+      inputSchema: accepts(
+        "reply_comment",
+        {
+          id: z.string().describe("The comment ask being answered"),
+          text: z.string().describe("The answer"),
+        },
+      ),
     },
     async ({ id, text }) => {
       const reply = await board.reply(id, text);
@@ -225,9 +240,12 @@ export function registerComments(server: McpServer, board: CommentBoard): void {
     {
       title: "Comment replies",
       description: "Everything said under the named comment asks, oldest first. Pollable; changes nothing.",
-      inputSchema: {
-        ids: z.array(z.string()).optional().describe("The comment ask ids; omitted returns every reply"),
-      },
+      inputSchema: accepts(
+        "comment_replies",
+        {
+          ids: z.array(z.string()).optional().describe("The comment ask ids; omitted returns every reply"),
+        },
+      ),
     },
     async ({ ids }) => {
       const replies = await board.repliesFor(ids);
@@ -246,9 +264,12 @@ export function registerComments(server: McpServer, board: CommentBoard): void {
       description:
         "Remove a thread from the board — the question and every answer under it. A card closing " +
         "its thread drops it, so nothing outlives its question by design.",
-      inputSchema: {
-        id: z.string().describe("The comment ask whose thread is closed"),
-      },
+      inputSchema: accepts(
+        "drop_comment",
+        {
+          id: z.string().describe("The comment ask whose thread is closed"),
+        },
+      ),
     },
     async ({ id }) => {
       const dropped = await board.drop(id);

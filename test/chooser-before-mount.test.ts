@@ -11,8 +11,8 @@ import { Shell } from "../src/shell/shell.js";
 
 const CONFIGURATION: Configuration = {
   servers: {
-    "app-one": { kind: "command", command: "one", args: [], env: {}, cwd: undefined },
-    "app-two": { kind: "command", command: "two", args: [], env: {}, cwd: undefined },
+    "app-one": { kind: "command", command: "one", args: [], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false },
+    "app-two": { kind: "command", command: "two", args: [], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false },
   },
   mappings: {
     d2: [
@@ -116,6 +116,8 @@ describe("the choice is visible before anything mounts", () => {
     const card = shell.cards2[0]!.element;
     expect(card.querySelector("select")).toBeNull();
     expect(card.querySelector(".chooser-pair")).toBeNull();
-    expect(card.querySelector(".chooser-count")?.textContent).toBe("1 candidate");
+    // The count is behind the icon now; what matters here is that no control was made to choose with.
+    expect(card.querySelector(".chooser-count")?.tagName).toBe("BUTTON");
+    expect(card.querySelector(".chooser-option"), "one app, so nothing to choose between").toBeNull();
   });
 });

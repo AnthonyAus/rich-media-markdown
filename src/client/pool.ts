@@ -11,10 +11,12 @@
  */
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { DeclaredDomains } from "../preview/csp.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ListToolsResultSchema, ReadResourceResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Candidate, Configuration, ServerEntry } from "../config/config.js";
+import type { Candidate, Configuration, ServerCommand, ServerEntry } from "../config/config.js";
+import { choosePorts, type Substituted } from "./ports.js";
 
 export interface Connected {
   readonly client: Client;
@@ -46,6 +48,33 @@ export class ServerPool {
   /** Every server this pool has connected to, so a test can prove it was not started twice. */
   get connectedServers(): readonly string[] {
     return [...this.connections.keys()];
+  }
+
+  /**
+   * What an app declared about itself beside its document — the domains it needs, in the shape MCP Apps
+   * uses. An app that declares nothing gets none, which is the strictest reading and the honest one: a
+   * permission granted on our side rather than asked for on theirs would be ours to defend.
+   */
+  async declaredFor(candidate: Candidate): Promise<DeclaredDomains | undefined> {
+    const connection = await this.connection(candidate.server);
+    const result = await connection.client.request(
+      { method: "resources/read", params: { uri: candidate.uri } },
+      ReadResourceResultSchema,
+    );
+    const meta = (result.contents?.[0] as { _meta?: Record<string, unknown> } | undefined)?._meta;
+    const ui = meta?.["ui"] as Record<string, unknown> | undefined;
+    const csp = ui?.["csp"] as Record<string, unknown> | undefined;
+    if (csp === undefined) return undefined;
+    const listed = (key: string): readonly string[] | undefined => {
+      const value = csp[key];
+      return Array.isArray(value) ? value.map(String) : undefined;
+    };
+    return {
+      ...(listed("resourceDomains") !== undefined ? { resourceDomains: listed("resourceDomains")! } : {}),
+      ...(listed("connectDomains") !== undefined ? { connectDomains: listed("connectDomains")! } : {}),
+      ...(listed("frameDomains") !== undefined ? { frameDomains: listed("frameDomains")! } : {}),
+      ...(listed("baseUriDomains") !== undefined ? { baseUriDomains: listed("baseUriDomains")! } : {}),
+    };
   }
 
   /** The resource a candidate names, read from the server that serves it. */
@@ -83,6 +112,13 @@ export class ServerPool {
     return this.deps.configuration().servers[server] !== undefined;
   }
 
+  /** Ports moved out from under a server's configuration, which is worth telling whoever mounted it. */
+  private readonly moved = new Map<string, readonly Substituted[]>();
+
+  portNotes(server: string): readonly Substituted[] {
+    return this.moved.get(server) ?? [];
+  }
+
   async connection(server: string): Promise<Connected> {
     const existing = this.connections.get(server);
     if (existing !== undefined) return existing;
@@ -90,11 +126,20 @@ export class ServerPool {
     const entry = this.deps.configuration().servers[server];
     if (entry === undefined) throw new ServerNotConfigured(server);
 
-    const making = (this.deps.connect?.(server, entry) ?? openReal(entry)).catch((error: unknown) => {
+    // A configured command gets its ports chosen first; a url has no child to send anywhere else.
+    const starting: Promise<Connected> = this.deps.connect
+      ? this.deps.connect(server, entry)
+      : entry.kind === "command"
+        ? openRealConfigured(entry).then(({ connected, substituted }) => {
+            this.moved.set(server, substituted);
+            return connected;
+          })
+        : openReal(entry);
+    const making = starting.catch((error: unknown) => {
       // A failed connection is not remembered: the next card should be able to try again
       // rather than inheriting the first card's failure forever.
       this.connections.delete(server);
-      throw error;
+      throw withStartupHint(server, entry, error);
     });
     this.connections.set(server, making);
     const made = await making;
@@ -107,6 +152,28 @@ export class ServerPool {
       await connection.close();
     }
     this.connections.clear();
+  }
+}
+
+/**
+ * Open a server, moving it off any port someone else already holds.
+ *
+ * Async because finding a free number means asking the operating system rather than counting.
+ */
+async function openRealConfigured(
+  entry: ServerCommand,
+): Promise<{ connected: Connected; substituted: readonly Substituted[] }> {
+  const chosen = await choosePorts(entry.env);
+  try {
+    const real = await openReal({ ...entry, env: chosen.env });
+    return { connected: real, substituted: chosen.substituted };
+  } catch (first) {
+    // Two hosts starting the same app at the same moment both find its port free, both are sent to it, and one
+    // of them is told the truth by an operating system that answers "address in use" with a closed pipe. Retrying
+    // on numbers nobody holds turns that coincidence into a slower start rather than a card that cannot mount.
+    const forced = await choosePorts(entry.env, { force: true });
+    const real = await openReal({ ...entry, env: forced.env });
+    return { connected: real, substituted: [...chosen.substituted, ...forced.substituted] };
   }
 }
 
@@ -133,4 +200,28 @@ function openReal(entry: ServerEntry): Promise<Connected> {
     client,
     close: () => transport.close(),
   }));
+}
+
+/**
+ * Saying more than "connection closed" when an app's server never came up.
+ *
+ * A server that cannot bind answers by dying, and what reaches us is a transport error about a
+ * pipe that closed. The usual reason is that another copy already holds the port this one was
+ * told to bind — which happens exactly when an earlier session left one running — so the ports in
+ * this server's own environment are named along with how to look. Guessed at, therefore said as a
+ * guess rather than as the cause.
+ */
+function withStartupHint(server: string, entry: ServerEntry, error: unknown): unknown {
+  const said = error instanceof Error ? error.message : String(error);
+  if (entry.kind !== "command") return error;
+  const ports = Object.values(entry.env ?? {})
+    .filter((value): value is string => typeof value === "string" && /^\d{2,5}$/.test(value))
+    .map((value) => Number(value));
+  const unique = [...new Set(ports)];
+  if (unique.length === 0) return error;
+  const names = unique.map((port) => `lsof -ti:${port}`).join(" or ");
+  return new Error(
+    `${server} did not start (${said}). It was told to bind ${unique.join(", ")}, and if an earlier ` +
+      `session is still running it holds that port: check with \`${names}\`, which prints the process id.`,
+  );
 }

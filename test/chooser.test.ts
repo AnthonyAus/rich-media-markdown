@@ -56,12 +56,21 @@ describe("the chooser", () => {
     expect((select as unknown as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("isometric");
   });
 
-  it("carries no control for a single candidate, and says how many there are", () => {
+  it("carries no control for a single candidate, whose name waits behind an icon", () => {
     const element = card();
     drawChooser({ card: element, language: "mermaid", candidates: ONE, chosen: ONE[0], onChoose: () => {} });
     expect(element.querySelector(".chooser-pair")).toBeNull();
     expect(element.querySelector("select")).toBeNull();
-    expect(element.querySelector(".chooser-count")?.textContent).toBe("1 candidate");
+    // How many apps are mapped is information rather than a choice, so it waits behind an icon.
+    const apps = element.querySelector<HTMLButtonElement>(".card-info.chooser-count");
+    expect(apps?.getAttribute("aria-label")).toBe("Which apps are mapped to mermaid");
+    expect(element.querySelector(".chooser-option"), "and one app offers nothing to choose").toBeNull();
+    apps?.click();
+    // Which app is in use is marked by the stylesheet rather than written into the name, which said it twice.
+    expect(element.querySelector(".chooser-popup li")?.textContent, "named once, not twice").toBe(ONE[0]!.server);
+    expect(element.querySelector('.chooser-popup li[data-in-use="true"]')).not.toBeNull();
+    element.querySelector<HTMLButtonElement>(".info-close")?.click();
+    expect(element.querySelector(".chooser-popup"), "closed by the ✕").toBeNull();
   });
 
   it("marks the one chosen, and moves the mark when another is picked", () => {
@@ -95,10 +104,25 @@ describe("the chooser", () => {
       candidates: [],
       chosen: undefined,
       onChoose: () => {},
+      noAppsWhy: "No app is mapped to d2.",
+      noAppsFix: "Add a mapping for it in markdown-mcp.json at the Space root.",
     });
     expect(element.dataset["unmapped"]).toBe("true");
-    expect(element.querySelector(".chooser-none")?.textContent).toBe("no app mapped");
-    expect(element.querySelector(".chooser-fix")?.textContent).toContain("markdown-mcp.json");
+    // Nothing is said among the block's own lines any more: the reason waits behind an icon.
+    expect(element.textContent, "the bar carries no printed sentence").not.toContain("Add a mapping");
+    const icon = element.querySelector<HTMLButtonElement>(".card-info");
+    expect(icon?.getAttribute("aria-label"), "and the icon says which language it is about").toBe("Why d2 has no app mapped");
+    expect(element.querySelector(".info-popup"), "nothing is open until it is asked for").toBeNull();
+
+    icon?.click();
+    const popup = element.querySelector(".info-popup");
+    expect(popup?.querySelector("strong")?.textContent).toContain("No app is mapped to d2.");
+    expect(popup?.querySelector("p")?.textContent).toContain("markdown-mcp.json");
+    expect(icon?.getAttribute("aria-expanded"), "so the control admits the popup belongs to it").toBe("true");
+
+    popup?.querySelector<HTMLButtonElement>(".info-close")?.click();
+    expect(element.querySelector(".info-popup"), "and the ✕ takes it away again").toBeNull();
+    expect(icon?.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("marks the chosen one when the block named it", () => {

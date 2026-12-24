@@ -221,3 +221,36 @@ describe("the rules we enforce on others, applied to ourselves", () => {
     expect(uris.size).toBe(1);
   });
 });
+
+describe("tools that were too agreeable with their arguments", () => {
+  it("a path sent where a directory belongs is refused by name, not answered", async () => {
+    const answer = await client.callTool({ name: "list_documents", arguments: { path: "notes" } });
+    // Read the words themselves rather than a JSON dump of them: escaping the quotes around
+    // "path" would make an assertion about wording depend on how the transport serialised it.
+    const said = ((answer.content as { type: string; text: string }[])[0]?.text ?? "");
+    expect(said).toContain('list_documents takes directory; "path" is not one of them');
+    // Answering with the root listing would have been the plausible wrong answer this replaces.
+    expect(said).not.toContain("[doc] index.md");
+  });
+
+  it("an argument no tool here declares is refused wherever it is sent", async () => {
+    const answer = await client.callTool({ name: "read_document", arguments: { path: "index.md", directory: "." } });
+    const said = ((answer.content as { type: string; text: string }[])[0]?.text ?? "");
+    expect(said).toContain('read_document takes path; "directory" is not one of them');
+  });
+
+  it("a listing says which Space it listed", async () => {
+    const answer = await client.callTool({ name: "list_documents", arguments: {} });
+    const shaped = (answer as { structuredContent?: Record<string, unknown> }).structuredContent;
+    expect(shaped?.["spaceRoot"]).toBe(root);
+    // And the text is untouched, because the View reads those lines by position.
+    const text = ((answer.content as { type: string; text: string }[])[0]?.text ?? "");
+    expect(text.split("\n")).toContain("[doc] index.md");
+  });
+
+  it("a document that is not there says where it was looked for", async () => {
+    const answer = await client.callTool({ name: "read_document", arguments: { path: "nope.md" } });
+    const said = JSON.stringify(answer);
+    expect(said).toContain(`No document at nope.md; the Space is rooted at ${root}`);
+  });
+});

@@ -25,10 +25,13 @@ export class FilesystemStorage implements Storage {
     try {
       info = lstatSync(absolutePath);
     } catch {
-      throw new NotFound(`No document at ${relativePath}`);
+      // The Space travels with the refusal. A caller working from outside this process has never
+      // seen the directory, so "no document at notes/x.md" leaves them guessing whether they were
+      // in the wrong place or the file was missing — and the two need different fixes.
+      throw new NotFound(`No document at ${relativePath}; the Space is rooted at ${this.space.root}`);
     }
     if (!info.isFile()) {
-      throw new NotFound(`${relativePath} is not a file`);
+      throw new NotFound(`${relativePath} is not a file; the Space is rooted at ${this.space.root}`);
     }
     const bytes = readBytes(absolutePath);
     const fingerprint: Fingerprint = { size: bytes.byteLength, mtimeMs: info.mtimeMs };

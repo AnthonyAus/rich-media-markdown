@@ -18,10 +18,10 @@
 export const SKILL_NAME = "rich-media-markdown";
 
 export const SKILL_DESCRIPTION =
-  "Browse and author a Space of markdown documents served over MCP, with codeblock apps mounted " +
-  "inside fenced code blocks. Use when working with a directory of markdown served as an MCP " +
-  "application, writing markdown-mcp.json mappings, mounting an app in a codeblock, or working out " +
-  "why a codeblock is showing its source instead of an app.";
+  "Read, show and author a Space of markdown served over MCP, with codeblock apps mounted inside " +
+  "fenced blocks. Use when showing a document, finding or reading one inside a Space, saving an " +
+  "edit, mapping an app in a codeblock, answering a comment asked from highlighted words, or working " +
+  "out why a block shows source instead of an app."
 
 /** The guidance itself, without the frontmatter a host may add. */
 export const SKILL_BODY = `# Rich-media markdown
@@ -29,24 +29,84 @@ export const SKILL_BODY = `# Rich-media markdown
 A **Space** is a directory of markdown. This server serves one Space, mounts apps inside its
 fenced code blocks, and writes back what a person edited.
 
-## What a Space is
+## Common tasks
 
-The directory this server was started at is the Space root. Everything nested inside it is
-managed; nothing above it is, and a reference that leaves it is refused rather than followed.
+Four calls cover most visits. Each argument is spelled exactly as it must be sent: **a tool refuses
+an argument it does not take, by name**, so a wrong word comes back saying what belongs there
+instead of being quietly dropped and answered anyway.
 
-## The tools
+**Show a document, cards and all** — path relative to the Space root:
 
-- \`list_documents\` — a directory's entries. Directories come first; \`.\` is the root.
-- \`read_document\` — one document's text, size and mtime.
-- \`resolve_reference\` — a relative markdown reference. A directory selects \`index.md\`.
-- \`mount_codeblock_app\` — serve a codeblock's app and get back a URL for its frame.
-- \`unmount_codeblock_app\` — release a grant, so nothing it served resolves afterwards.
+\`\`\`
+read_document {"path": "notes/index.md"}
+\`\`\`
+
+Its result carries a UI resource URI, which is what a host draws; mount nothing yourself to display
+a block that is already mapped.
+
+**Find where something lives** — \`.\` is the root, directories come first:
+
+\`\`\`
+list_documents {"directory": "decisions"}
+\`\`\`
+
+**Change one** — \`size\` and \`mtimeMs\` come from the read that preceded it, because a save is
+checked against what was shown rather than against the disk:
+
+\`\`\`
+save_document {"path": "notes/index.md", "text": "# Title\\n...", "size": 512, "mtimeMs": 1734000000000}
+\`\`\`
+
+**Answer a question asked from highlighted words:**
+
+\`\`\`
+pending_comments {}    reply_comment {"id": "c12", "text": "It was the edge service."}
+\`\`\`
 
 There is **no search tool**. Search stays with whatever already works over this storage.
+
+## Where the Space is
+
+The Space root is **the directory this server was started with**. It is not the repository holding it
+and not necessarily the working directory, so find it before searching anything:
+
+1. **Ask the host.** Your host lists each server's command line, and the directory passed to
+   \`markdown mcp\` *is* the Space:
+   \`freehand mcp list\`.
+2. **Or ask the server.** \`list_documents {"directory": "."}\` answers with \`spaceRoot\`, and a
+   missing document or a path that leaves the Space names the root too.
+
+Search inside that directory and nowhere above it. Grepping the repository around a Space finds
+files that are not in it — which reads as though the document does not exist.
 
 \`save_document\` is the only way anything is written, and it refuses when the file has changed since
 it was read rather than overwriting it. It is a person's save, not a chat host's: it writes what the
 document was edited *into*, and nothing else.
+
+## The tools
+
+Every one of these takes only what is named here; anything else sent to it is refused by name.
+
+- \`list_documents\` — takes \`directory\` (optional). A directory's entries, directories first;
+  \`.\` is the Space root, and the result names the root it listed.
+- \`read_document\` — takes \`path\`. One document's text, size and mtime, byte for byte.
+- \`resolve_reference\` — takes \`reference\`, and optionally \`from\`. A relative markdown
+  reference; a directory selects \`index.md\`.
+- \`save_document\` — takes \`path\`, \`text\`, \`size\`, \`mtimeMs\`. The only way anything is
+  written, and it refuses when the file changed since it was read rather than overwriting it.
+- \`begin_edit\` / \`end_edit\` — take \`path\`, optional \`holder\`; \`end_edit\` also takes
+  optional \`force\`. An edit is marked beside the document while someone works on it.
+- \`edit_status\` — takes \`path\`. Whether it is under edit, and whether it has moved since.
+- \`note_edit\` — takes \`path\` and \`text\`. Leaves word in the edit record for someone watching.
+- \`pending_offers\` / \`take_offers\` — optional \`document\` and \`ids\` respectively. Concepts
+  asked for from highlighted words, waiting beside the documents.
+- \`offer_concept\` — takes \`document\`, \`anchor\`, optional \`body\` and \`prompt\`.
+- \`pending_comments\` / \`comment_replies\` / \`reply_comment\` / \`drop_comment\` — questions
+  asked from highlighted words: \`document\` optional on listings, \`id\` or \`ids\` and the answer
+  where an answer is given.
+- \`send_comment\` — takes \`document\`, \`anchor\`, optional \`body\`.
+- \`mount_codeblock_app\` — takes \`language\` and optional \`meta\`; \`unmount_codeblock_app\`
+  takes \`grant\`. Only the CLI registers these two; a host that mounts nothing does not see them.
 
 ## Reading the configuration
 
@@ -92,11 +152,49 @@ that is a fact about the host, not a fault in the document.
 
 ## Choosing between apps
 
-The card's bar carries the choice, present before anything mounts: two candidates read as a pair,
+Keys, the card's band and what its history answers live in\n\`skill://rich-media-markdown/references/using-the-view.md\`, read when somebody\nis about to use the thing rather than maintained here in passing.\n\nThe card's bar carries the choice, present before anything mounts: two candidates read as a pair,
 more than two collapse to a dropdown, one carries no control. **A choice belongs to that card and
 nothing else** — it is not written back into the file, and it does not mark the document changed.
 
-## Editing
+## Writing back, and what waits beside the Space
+
+Saves are explicit, only in edit mode, and preserve every byte that was not edited: the write splices
+into the file's own text rather than round-tripping a parsed tree, so line endings, indentation and a
+missing final newline survive. Edit Mode has two surfaces over one document — the rich surface, which
+edits meaning, and the verbatim surface, which shows and writes the file's own bytes.
+
+Offer, edit marks and comments are records kept **beside** the documents, never among them:
+\`.markdown-mcp/offers.jsonl\` for concepts asked for, \.name.md.swp while someone edits, and the
+comment board for questions asked from highlighted words. What each record means, who may act on it,
+and how not to race an editor are in
+\`skill://rich-media-markdown/references/authoring.md\`, served by this server beside this one.
+
+## Starting it
+
+\`\`\`sh
+npm ci && npm run build
+node dist/cli.js markdown mcp /path/to/space
+\`\`\`
+
+The server speaks JSON-RPC over stdio and reports its previews origin on stderr. It exits when
+its host does.`;
+
+/**
+ * The depth that is not needed to make a first call correctly, served beside `SKILL.md` by this
+ * same server so a pointer in the main file leads somewhere real. One source and one builder: the
+ * manifest is computed over these bytes, so nothing else may assemble them.
+ */
+export const AUTHORING_BODY = `# Authoring a Space
+
+Served at \`skill://rich-media-markdown/references/authoring.md\`, by the server that serves
+\`SKILL.md\`. Nothing here has to be fetched from anywhere else.
+
+## The two surfaces in edit mode
+
+Edit Mode has two surfaces over one document, chosen from the command bar: the **rich** surface,
+which edits the document as meaning, and the **verbatim** surface, which shows and writes the file's
+own bytes. Crossing between them keeps every word, and neither crossing nor choice marks the
+document changed.
 
 Saves are explicit and only in edit mode. A change made outside edit mode is not written when the
 window closes. A file that moved underneath offers a whole-file choice shown side by side before
@@ -106,7 +204,7 @@ Saving preserves every byte that was not edited — line endings, a missing trai
 indentation — because the write splices into the file's own text rather than round-tripping a
 parsed tree.
 
-## Offers
+## What waits beside the documents
 
 A concept asked for from a highlighted selection is left behind as an **offer**: a record in the
 Space's queue at \`.markdown-mcp/offers.jsonl\` — machine state beside the documents, never among
@@ -130,15 +228,7 @@ Answers may keep coming while a thread stands — a person may ask again under t
 thread that has been closed takes its records off the board, and answering a dropped id says so
 rather than landing unheard: check \`pending_comments\` before believing an old id still lives.
 
-## Starting it
-
-\`\`\`sh
-npm ci && npm run build
-node dist/cli.js markdown mcp /path/to/space
-\`\`\`
-
-The server speaks JSON-RPC over stdio and reports its previews origin on stderr. It exits when
-its host does.`;
+`;
 
 /**
  * The document, frontmatter and body, in Agent Skills' shape.

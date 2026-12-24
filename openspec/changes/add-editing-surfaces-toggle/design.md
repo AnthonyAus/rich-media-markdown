@@ -133,6 +133,8 @@ in the same row, beside Save and Abort.
   recorded here so the seam is not invisible to either.
 - **A very large document in a plain field** → a textarea handles megabytes; virtualisation is named
   in the map as a cost-at-scale question and stays there.
+- **An editable area is not a byte-preserving buffer** → decision 10: endings are remembered and
+  put back, and a document mixing them is told plainly rather than quietly rewritten.
 - **The vocabulary** — *Verbatim Surface* is chosen because "source mode" is refused as a name for
   Edit Mode in `GLOSSARY.md` and `source-editing` already names the write path. If the person prefers
   another word, the specs and glossary follow it; nothing structural depends on it.
@@ -143,6 +145,23 @@ Additive and reversible: remove the control and the field, and Edit Mode is exac
 No file, configuration or protocol change, so nothing to migrate and no rollout window. Landing it
 before `add-vim-keys` is preferable only because the keystroke check is then written once against a
 surface that exists.
+
+### 10. What the field does to a document's line endings
+
+An editable area folds `\r\n` into `\n` as a matter of course — every browser does it — so the
+surface remembers how the document wrote its lines and puts them back on the way out. A document
+that mixes both cannot be put back, because nothing remembers which line was which, and it is told
+so when it is opened here rather than at the moment of saving.
+
+*Alternative:* render the text outside an editable area and keep a caret of our own — rejected, it
+rebuilds an editor to avoid one rule of the platform we are already using everywhere else.
+
+### 11. Cards belong to the rendered document, on both surfaces
+
+Fences stay source while a document is being edited, whichever surface is showing: milkdown renders
+them as a `pre`, the verbatim surface as text, and neither builds the `.card` the mounter looks for.
+Answered by decision rather than discovered late — the first draft of the spec promised cards
+re-mounting on the rich surface, which edit mode has never done.
 
 ## Open Questions
 

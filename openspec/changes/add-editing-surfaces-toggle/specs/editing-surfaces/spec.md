@@ -116,26 +116,34 @@ to undo SHALL say so.
 - **WHEN** undo is asked for and the surface has no history
 - **THEN** the document is unchanged and that is said, not presented as a failed edit
 
-### Requirement: No app mounts in the verbatim surface
+### Requirement: No app mounts while a document is being edited
 
-A Codeblock shown through the Verbatim Surface SHALL show its text and SHALL NOT carry a mounted
-Codeblock App. Its Codeblock Meta SHALL remain editable as ordinary text. Choosing the Rich Surface
-SHALL mount cards again under the mounting rules already specified.
+A Codeblock SHALL show its source while a Document is being edited, on either surface, and SHALL
+NOT carry a mounted Codeblock App there: mounting belongs to the rendered Document. Neither surface
+shall tear down or duplicate a grant belonging to a card, because switching surfaces is not a
+reason to give up an app that is running elsewhere. A Codeblock Meta SHALL remain editable as
+ordinary text on the Verbatim Surface.
 
 #### Scenario: A fenced block with an app mapped
 
-- **WHEN** a codeblock whose language has a candidate app is shown through the Verbatim Surface
-- **THEN** its ticks, info string and body appear as text and no frame is served
+- **WHEN** a codeblock whose language has a candidate app is shown while the document is edited
+- **THEN** its ticks, info string and body appear as source, and no frame is served
 
 #### Scenario: Editing the preference by hand
 
-- **WHEN** an attribute is typed into a codeblock's info string in the Verbatim Surface
-- **THEN** it is there when the document is saved, and still there when the rich surface shows it
+- **WHEN** an attribute is typed into a codeblock's info string on the Verbatim Surface
+- **THEN** it is there when the document is saved, and still there when the document is shown
+  rendered
 
-#### Scenario: Going back to the rich surface
+#### Scenario: Crossing between surfaces
 
-- **WHEN** the Rich Surface is chosen after the verbatim surface
-- **THEN** cards mount over their fences again under the rules that already govern mounting
+- **WHEN** the surface is switched while editing
+- **THEN** no app is released and none is mounted twice
+
+#### Scenario: Back to the rendered document
+
+- **WHEN** Edit Mode is left and the document is shown rendered
+- **THEN** cards mount over their fences under the rules that already govern mounting
 
 ### Requirement: The edit mark belongs to edit mode, not to a surface
 

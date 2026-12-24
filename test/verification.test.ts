@@ -14,8 +14,8 @@ import { Shell } from "../src/shell/shell.js";
 
 const TWO: Configuration = {
   servers: {
-    "app-one": { kind: "command", command: "one", args: [], env: {}, cwd: undefined },
-    "app-two": { kind: "command", command: "two", args: [], env: {}, cwd: undefined },
+    "app-one": { kind: "command", command: "one", args: [], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false },
+    "app-two": { kind: "command", command: "two", args: [], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false },
   },
   mappings: {
     d2: [
@@ -78,7 +78,10 @@ describe("5.1 — a document with two candidates, end to end", () => {
     // Two cards: the mapped one and the unmapped one, each with its own story.
     expect(shell.cards2).toHaveLength(2);
     expect(shell.cards2[0]!.element.querySelector(".chooser-pair")).toBeTruthy();
-    expect(shell.cards2[1]!.element.querySelector(".chooser-none")).toBeTruthy();
+    // What used to be a printed "no app mapped" plus its fix is now an icon and, on request, a popup.
+    expect(shell.cards2[1]!.element.querySelector(".card-info")).toBeTruthy();
+    shell.cards2[1]!.element.querySelector<HTMLButtonElement>(".card-info")?.click();
+    expect(shell.cards2[1]!.element.querySelector(".info-popup")?.textContent).toContain("markdown-mcp.json");
 
     // The default from configuration is what loads.
     expect(shell.cards2[0]!.element.querySelector("[data-selected]")?.textContent).toBe("app-one");

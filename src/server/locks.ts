@@ -16,6 +16,7 @@
 import { link, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, normalize } from "node:path";
 import { z } from "zod";
+import { accepts } from "./arguments.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 export interface LockNote {
@@ -242,10 +243,13 @@ export function registerLocks(server: McpServer, locks: LockStore): void {
       description:
         "Mark a document as being edited by placing its vim-style swap file beside it. Refused " +
         "while another edit holds it. Leaving the edit must be answered by end_edit.",
-      inputSchema: {
-        path: z.string().describe("The document to edit, relative to the Space"),
-        holder: z.string().optional().default("an editor").describe("Who is editing"),
-      },
+      inputSchema: accepts(
+        "begin_edit",
+        {
+          path: z.string().describe("The document to edit, relative to the Space"),
+          holder: z.string().optional().default("an editor").describe("Who is editing"),
+        },
+      ),
     },
     async ({ path, holder }) => {
       const result = await locks.begin(path, holder ?? "an editor");
@@ -272,11 +276,14 @@ export function registerLocks(server: McpServer, locks: LockStore): void {
       description:
         "Remove the swap file and release the document. Passing force breaks a record left behind " +
         "by an editor that never came back.",
-      inputSchema: {
-        path: z.string().describe("The document being edited, relative to the Space"),
-        holder: z.string().optional().default("an editor").describe("Who is ending their edit"),
-        force: z.boolean().optional().default(false).describe("Break a lock held by someone else"),
-      },
+      inputSchema: accepts(
+        "end_edit",
+        {
+          path: z.string().describe("The document being edited, relative to the Space"),
+          holder: z.string().optional().default("an editor").describe("Who is ending their edit"),
+          force: z.boolean().optional().default(false).describe("Break a lock held by someone else"),
+        },
+      ),
     },
     async ({ path, holder, force }) => {
       const result = await locks.end(path, holder ?? "an editor", force === true);
@@ -296,10 +303,13 @@ export function registerLocks(server: McpServer, locks: LockStore): void {
         "Leave word in the swap file of a document under edit — how an agent tells a live editor " +
         "that work touched their document without racing them. Fails when nobody is editing, " +
         "because then the change belongs in the document itself.",
-      inputSchema: {
-        path: z.string().describe("The document under edit, relative to the Space"),
-        text: z.string().describe("What happened and what it means for the edit"),
-      },
+      inputSchema: accepts(
+        "note_edit",
+        {
+          path: z.string().describe("The document under edit, relative to the Space"),
+          text: z.string().describe("What happened and what it means for the edit"),
+        },
+      ),
     },
     async ({ path, text }) => {
       const lock = await locks.note(path, text);
@@ -322,9 +332,12 @@ export function registerLocks(server: McpServer, locks: LockStore): void {
       description:
         "Whether a document is under edit, who holds it, what the record says, and whether the " +
         "document has moved underneath. Pollable; answers, never changes anything.",
-      inputSchema: {
-        path: z.string().describe("The document to ask about, relative to the Space"),
-      },
+      inputSchema: accepts(
+        "edit_status",
+        {
+          path: z.string().describe("The document to ask about, relative to the Space"),
+        },
+      ),
     },
     async ({ path }) => {
       const s = await locks.status(path);

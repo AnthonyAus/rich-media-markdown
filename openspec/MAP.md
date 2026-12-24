@@ -165,8 +165,9 @@ Standing decisions taken while charting — constraints, not open questions:
 
 Standing decisions added when the shape arrived from the person, 2026-12-22:
 
-- The server runs as `rich-media {markdown|dashboard} mcp`: two variants of one
-  codebase.
+- ~~The server runs as `rich-media {markdown|dashboard} mcp`: two variants of one
+  codebase.~~ **Retired by T17, 2026-12-23.** A dashboard is a codeblock, not a
+  variant, so there is one server, one UI resource and one tool surface.
 - **milkdown** (`@milkdown/core` 7.x, ProseMirror-based) renders and edits the
   document, with a viewer/editor toggle in the command bar. `md.js` is not ported as
   a renderer; the rest of T01's verdicts stand.
@@ -223,8 +224,9 @@ observable result; every change ends with its own verification. The apply workfl
 and asks when a task is unclear, so a task has to be decidable without re-deriving a
 decision.
 
-**Left unmapped.** The dashboard (T17) and the comment mini-chat (T19) are named in the
-first proposal with the room they need, rather than carried as placeholder changes.
+**Left unmapped.** The comment mini-chat (T19) is named in the
+first proposal with the room it needs, rather than carried as a placeholder change. The
+dashboard (T17) was mapped on 2026-12-23 and became `add-dashboard-canvas`.
 
 ## Decisions so far
 
@@ -314,6 +316,12 @@ first proposal with the room they need, rather than carried as placeholder chang
   may be served while only Documents are editable; links navigate inside and are
   refused outside; and the Space is watched, refusing a refresh over unsaved edits.
 
+- [What does the `rich-media-dashboard` codeblock contain?](changes/wayfind-enhanced-markdown/tasks.md):
+  a codeblock with a layout in it, not a variant — cells of grid coordinates holding
+  apps named through the configuration or paragraphs read from the Space; a cell is a
+  codeblock in its own right, down to the event that carries it; read-only as to
+  content, draggable as to placement in Edit Mode; and no focus and no second server.
+
 ## Not yet specified
 
 <!-- in-scope fog: questions we can feel but cannot yet state sharply. Each patch
@@ -322,9 +330,9 @@ first proposal with the room they need, rather than carried as placeholder chang
 - Whether a Codeblock Language with no Codeblock App mapped falls back to plain
   highlighting forever. Narrowed 2026-12-22: `rich-media-dashboard` is known to grow
   a built-in renderer, so the question is about every other language.
-- What an operator can do on the dashboard's canvas once it is focused or expanded —
-  moving mounted apps and listed paragraphs around. Q5 settled that the fence and its
-  layout are specifiable; the canvas is not yet.
+- What a board owes a person who changes monitors. T17 settled the canvas itself and
+  answered "adaptive" by making coordinates grid units, so a display changes the
+  drawing and not the file; what a second named layout would cost is still unasked.
 - What an app must implement to take part in the bus, and whether that is a fact about
   the app or about the configuration: T15 settled that apps declare nothing and the
   standard's push channel carries the event, which leaves `oncalltool` for every mapped

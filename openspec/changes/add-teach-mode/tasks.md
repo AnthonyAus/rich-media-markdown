@@ -7,12 +7,14 @@ named where it is not obvious from the task itself.
 
 ## 1. The host question first
 
-- [ ] 1.1 Spike in real FreeHand: what does the host do when the `teach` tool (a tool declaring
-  `_meta.ui`) is called while a View is already open on the asked document — a second card, an
-  update to the first, or nothing new? And are synthetic key events dispatched from inside a frame
-  delivered to that frame's own listeners, so a performable chord opens the context menu? Done when
-  a running session answers both and the answers are written here; if either answer forces a
-  design change, stop and settle it before group 2.
+- [ ] 1.1 Spike in real FreeHand: three host questions, answered in a running session and written
+  here. (a) What does the host do when the `teach` tool (a tool declaring `_meta.ui`) is called
+  while a View is already open on the asked document — a second card, an update to the first, or
+  nothing new? (b) Are synthetic key events dispatched from inside a frame delivered to that
+  frame's own listeners, so a performable chord opens the context menu? (c) Does a fullscreen
+  request from the View — `ui/request-display-mode`, the channel the bar's control already rides —
+  land mid-session, and what does the host answer it with? Done when all three are answered; if any
+  answer forces a design change, stop and settle it before group 2.
 
 ## 2. The board, the catalogue and the tools
 
@@ -76,16 +78,24 @@ named where it is not obvious from the task itself.
   nothing.
 - [ ] 4.3 Leaving: Escape or the card's Exit ends the session at once, restores what the session
   changed or opened — panels, and the mode if it switched — and reports the outcome through the
-  wiring's callback; Escape during a session is the session's, and the next Escape behaves as it
-  would have (spec: the person can leave at any time). Done when tests cover exit mid-session,
-  restore-on-exit, and Escape precedence over comment-mode's Escape.
+  wiring's callback; the display mode is not restored. Escape during a session is the session's,
+  and the next Escape behaves as it would have (spec: the person can leave at any time). Done when
+  tests cover exit mid-session, restore-on-exit, the display mode left as the host has it, and
+  Escape precedence over comment-mode's Escape.
+- [ ] 4.4 Opening the window: at session start the player asks the adapter for fullscreen through
+  the display-mode channel, waits for the host's answer, and performs in the mode the host ended
+  in — a host with no fullscreen, or one that refuses, teaches in the mode it has (spec: a session
+  opens fullscreen first). Done when tests cover the offered, refused and absent cases, that the
+  request precedes the first step, and that no case fails the session.
 
 ## 5. Wiring the View
 
 - [ ] 5.1 The shell's surface adapter: command-bar controls, the documented chords, and the
-  regions (the TOC popup, a card's chooser bar, a comment thread) resolved for the player; the
-  adapter is the shell's knowledge, not the player's (spec: the player is script-driven and
-  reusable). Done when a test resolves every catalogue target through the real shell's registry.
+  regions (the TOC popup, a card's chooser bar, a comment thread) resolved for the player, plus
+  the display-mode channel the shell already holds (`displayModes()` / `setDisplayMode`) handed to
+  the player as its window hook; the adapter is the shell's knowledge, not the player's (spec: the
+  player is script-driven and reusable). Done when a test resolves every catalogue target through
+  the real shell's registry and the window hook reports the modes the handshake said the host has.
 - [ ] 5.2 The poll: `pending_teach` for the open document beside the comment poll; a found request
   is claimed, performed, and completed with its outcome, and a request already claimed is never
   performed twice (spec: an open View claims a waiting request). Done when a jsdom test with a

@@ -14,6 +14,7 @@
  */
 
 import { z } from "zod";
+import { accepts } from "./arguments.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ChoiceRequired, EditableDocument, NotEditable, SaveRefused } from "../edit/document.js";
 import type { Storage } from "../storage/storage.js";
@@ -33,14 +34,17 @@ export function registerSaving(server: McpServer, deps: SavingDeps): void {
       description:
         "Write a document the person has edited. Refuses when the file has changed since it was " +
         "read, and says so rather than overwriting it.",
-      inputSchema: {
-        path: z.string().describe("Path relative to the Space root"),
-        text: z.string().describe("The document as it should be written"),
-        // What the editor saw. Without it the staleness check has nothing to compare against and
-        // would only ever agree with itself.
-        size: z.number().int().describe("Byte size of the version being edited"),
-        mtimeMs: z.number().describe("Modification time of the version being edited"),
-      },
+      inputSchema: accepts(
+        "save_document",
+        {
+          path: z.string().describe("Path relative to the Space root"),
+          text: z.string().describe("The document as it should be written"),
+          // What the editor saw. Without it the staleness check has nothing to compare against and
+          // would only ever agree with itself.
+          size: z.number().int().describe("Byte size of the version being edited"),
+          mtimeMs: z.number().describe("Modification time of the version being edited"),
+        },
+      ),
       _meta: uiMeta(),
     },
     async ({ path, text, size, mtimeMs }) => {

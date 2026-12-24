@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { accepts } from "./arguments.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { uiMeta } from "./tools.js";
 
@@ -138,12 +139,15 @@ export function registerOffers(server: McpServer, queue: OfferQueue): void {
         "Put an offer in this Space's queue: a concept asked for from highlighted words, to wait " +
         "until someone comes looking. Nothing here is sent anywhere and nothing runs itself — an " +
         "offer waits for an agent turn, or for the person to ask for one.",
-      inputSchema: {
-        document: z.string().describe("The document the words were highlighted in, relative to the Space"),
-        anchor: z.string().describe("The words that were highlighted"),
-        body: z.string().optional().default("").describe("What the person wrote in the box, if anything"),
-        prompt: z.string().optional().default("").describe("The prompt as the View assembled it, when it sent one"),
-      },
+      inputSchema: accepts(
+        "offer_concept",
+        {
+          document: z.string().describe("The document the words were highlighted in, relative to the Space"),
+          anchor: z.string().describe("The words that were highlighted"),
+          body: z.string().optional().default("").describe("What the person wrote in the box, if anything"),
+          prompt: z.string().optional().default("").describe("The prompt as the View assembled it, when it sent one"),
+        },
+      ),
       _meta: uiMeta(),
     },
     async ({ document, anchor, body, prompt }) => {
@@ -160,9 +164,12 @@ export function registerOffers(server: McpServer, queue: OfferQueue): void {
     {
       title: "List pending offers",
       description: "The offers waiting in this Space's queue, oldest first. An offer waiting is a request for the work it names.",
-      inputSchema: {
-        document: z.string().optional().describe("Only offers from this document, relative to the Space"),
-      },
+      inputSchema: accepts(
+        "pending_offers",
+        {
+          document: z.string().optional().describe("Only offers from this document, relative to the Space"),
+        },
+      ),
       _meta: uiMeta(),
     },
     async ({ document }) => {
@@ -182,9 +189,12 @@ export function registerOffers(server: McpServer, queue: OfferQueue): void {
       description:
         "Take the named offers out of the queue — or every waiting offer when none are named — " +
         "and get them back. Taking is how an offer stops waiting.",
-      inputSchema: {
-        ids: z.array(z.string()).optional().describe("The offer ids to take; omitted takes every waiting offer"),
-      },
+      inputSchema: accepts(
+        "take_offers",
+        {
+          ids: z.array(z.string()).optional().describe("The offer ids to take; omitted takes every waiting offer"),
+        },
+      ),
       _meta: uiMeta(),
     },
     async ({ ids }) => {

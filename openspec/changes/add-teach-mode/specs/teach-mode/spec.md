@@ -72,6 +72,35 @@ never both perform it.
 - **WHEN** the mounting call that opened a View carries a teach request
 - **THEN** the View claims that request and performs it without waiting for a poll to find it
 
+### Requirement: A session opens fullscreen first
+
+When the host offers a fullscreen display mode, a session SHALL request it before its first step
+and SHALL perform the walkthrough in it. A host that offers no fullscreen, or answers the request
+with another mode, SHALL NOT stop the session: it performs in the mode the host has. When the
+session ends — completed or abandoned — the display mode SHALL be left as the host has it:
+leaving fullscreen is the person's, by the host's own gesture or the bar's control.
+
+#### Scenario: The session opens fullscreen
+
+- **WHEN** the host offers a fullscreen mode and a session begins
+- **THEN** the fullscreen request reaches the host before the first step
+- **AND** the walkthrough performs in fullscreen
+
+#### Scenario: A host without fullscreen still teaches
+
+- **WHEN** the host offers no fullscreen mode
+- **THEN** the session performs in the mode it has and nothing fails
+
+#### Scenario: A refused request does not stop the walkthrough
+
+- **WHEN** the host answers the fullscreen request with a mode other than fullscreen
+- **THEN** the session performs in the mode the host ended in and says nothing of the refusal
+
+#### Scenario: Leaving fullscreen is the person's
+
+- **WHEN** the session ends, completed or abandoned
+- **THEN** the display mode is unchanged and the person can leave fullscreen themselves
+
 ### Requirement: The walkthrough travels by a badged cursor
 
 While a session runs the View SHALL show a cursor badged **teach** that moves to each step's
@@ -131,8 +160,8 @@ performed. A finished or abandoned session SHALL leave the document byte for byt
 
 A session SHALL be endable at any step by Escape or by the flash card's Exit. Leaving SHALL end
 the session at once, close what the session opened, and report the outcome so the request is not
-performed again. Escape pressed during a session SHALL end the session before any other Escape
-handling applies.
+performed again. The display mode is not among what leaving restores. Escape pressed during a
+session SHALL end the session before any other Escape handling applies.
 
 #### Scenario: Escape ends the session
 

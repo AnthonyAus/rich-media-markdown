@@ -104,6 +104,7 @@ renders applications can render them.
 |---|---|
 | `ui://rich-media-markdown/viewer.html` | `text/html;profile=mcp-app` |
 | `skill://rich-media-markdown/SKILL.md` | `text/markdown` |
+| `skill://rich-media-markdown/references/authoring.md` | `text/markdown` |
 | `skill://rich-media-markdown/references/troubleshooting.md` | `text/markdown` |
 
 Three prompts sit beside them: `how_do_i_use_this`, `how_do_i_map_an_app` and
@@ -192,11 +193,47 @@ freehand mcp trust-skills markdown-mcp           # withdraw with --revoke
 freehand mcp skill-load markdown-mcp skill://rich-media-markdown/SKILL.md
 ```
 
-That second command **used to fail** against this server with `the manifest is for None`. The
-extension specifies that `skills/get` carries its entry under `result.skill`; FreeHand's loader read
-`uri` off the envelope instead, so it refused a skill the server had served correctly. It is fixed
-in FreeHand (`fix-skills-get-envelope`, merged) along with the fixtures that hid it — both fake
-servers there returned the entry bare, which is not the shape the extension defines.
+That second command **fails** against this server with `the manifest is for None, not
+skill://rich-media-markdown/SKILL.md`. The fault is in FreeHand, not here, and it is worth writing
+down precisely because the failure looks like ours: we serve what the extension asks for and are
+refused anyway.
+
+**What each side does.** This server answers `skills/get` with the four keys the specification names
+— `resultType`, `skill`, `ttlMs`, `cacheScope` — the manifest under `result.skill.uri`. FreeHand's
+installed client returns the whole response instead of that entry, and its CLI then reads `uri` off
+the envelope, finds nothing, and prints `None`. Two paths hit it: `Client.get_skill` in
+`freehand/mcp.py`, and the persistent daemon, which re-wraps that same raw result and unwraps only
+one level on the way out.
+
+**Unreleased, despite the version number.** The fix exists in FreeHand's repository
+(`fix-skills-get-envelope`, merged 22 Dec 2026) but not in the released build a `uv tool` install
+gives you: `__version__` reads `0.1.5` in both, one carrying the fix and one not. So a version string
+here says nothing about whether the fault is present. Check the code if it matters.
+
+**One line fixes it**, taken from that repository rather than written fresh — unwrap the entry and
+refuse loudly when there is none:
+
+```python
+# site-packages/freehand/mcp.py, Client.get_skill
+result = self.request("skills/get", {"uri": uri})
+entry = result.get("skill") if isinstance(result, dict) else None
+if not isinstance(entry, dict) or not entry.get("uri"):
+    raise McpError("the server's skills/get response carried no skill entry")
+return entry
+```
+
+A patch applied by hand survives until the next `uv tool upgrade freehand-ai`, at which point the
+message returns unchanged. Back up the file before editing it; nothing else in the package needs to
+move.
+
+**Until then, read the file directly** — which works whatever `skill-load` does:
+
+```sh
+freehand mcp read-resource markdown-mcp skill://rich-media-markdown/SKILL.md
+```
+
+A session that hit this spent five turns proving this server was fine before finding the above. That
+is the reason the note exists.
 
 ## What is deliberately not built
 

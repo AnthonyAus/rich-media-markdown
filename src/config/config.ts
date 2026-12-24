@@ -26,11 +26,31 @@ export interface ServerCommand {
   readonly args: readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly cwd: string | undefined;
+  /**
+   * Whether a card from this server may be framed with the same origin as its own files.
+   *
+   * Off unless asked for, because asking for it costs something: the document gains storage on the origin we
+   * serve mounts from, and every other app mounted there shares that origin with it. An app that builds
+   * workers out of blobs needs exactly this — module workers get an opaque origin otherwise — but deciding it
+   * for someone rather than telling them is how permissions get decided by whoever noticed first. FreeHand
+   * keeps the same decision beside its servers, off by default, for the same reason.
+   */
+  readonly allowSameOrigin: boolean;
+  /**
+   * Whether this server's apps may have WebAssembly compiled for them.
+   *
+   * Separate from `allowSameOrigin` because they cost different things: one decides where a card stands, the
+   * other decides how far its scripts may be evaluated. Measured reason it exists at all: Chrome 159 ignores
+   * `wasm-unsafe-eval`, so without `'unsafe-eval'` a wasm app does not run rather than running more narrowly.
+   */
+  readonly allowUnsafeEval: boolean;
 }
 
 export interface ServerUrl {
   readonly kind: "url";
   readonly url: string;
+  readonly allowSameOrigin: boolean;
+  readonly allowUnsafeEval: boolean;
 }
 
 export type ServerEntry = ServerCommand | ServerUrl;
@@ -98,13 +118,27 @@ function assertNoSecrets(value: unknown, file: string, trail: string[] = []): vo
   }
 }
 
+function readTrust(name: string, record: Record<string, unknown>, key: string): boolean {
+  const found = record[key];
+  if (found === undefined) return false;
+  if (typeof found !== "boolean") {
+    throw new ConfigError(`Server "${name}" sets ${key} to something that is not true or false.`);
+  }
+  return found;
+}
+
 function parseServer(name: string, raw: unknown): ServerEntry {
   if (raw === null || typeof raw !== "object") {
     throw new ConfigError(`Server "${name}" is not an object`);
   }
   const record = raw as Record<string, unknown>;
   if (typeof record["url"] === "string") {
-    return { kind: "url", url: record["url"] };
+    return {
+      kind: "url",
+      url: record["url"],
+      allowSameOrigin: readTrust(name, record, "allowSameOrigin"),
+      allowUnsafeEval: readTrust(name, record, "allowUnsafeEval"),
+    };
   }
   if (typeof record["command"] === "string") {
     return {
@@ -118,6 +152,8 @@ function parseServer(name: string, raw: unknown): ServerEntry {
             )
           : {},
       cwd: typeof record["cwd"] === "string" ? record["cwd"] : undefined,
+      allowSameOrigin: readTrust(name, record, "allowSameOrigin"),
+      allowUnsafeEval: readTrust(name, record, "allowUnsafeEval"),
     };
   }
   throw new ConfigError(

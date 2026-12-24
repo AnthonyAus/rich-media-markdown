@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ServerPool } from "../src/client/pool.js";
@@ -14,6 +15,7 @@ import { FilesystemStorage } from "../src/storage/filesystem.js";
 import { createServer } from "../src/server/tools.js";
 import { PERSONAL_CONFIG_PATH, SPACE_CONFIG_NAME } from "../src/config/config.js";
 import { SKILL_BODY, SKILL_DESCRIPTION, SKILL_NAME, SKILL_RESOURCE_URI, skillDocument } from "../src/skill/guidance.js";
+import { skillFiles, skillEntry } from "../src/skill/files.js";
 
 let outside: string;
 let client: Client;
@@ -147,6 +149,57 @@ describe("the guidance cannot drift from the code", () => {
   });
 });
 
+describe("the main document points somewhere real", () => {
+  it("names only files this same server serves, and carries a digest for each", async () => {
+    const listed = await client.listResources({});
+    const served = new Set((listed.resources ?? []).map((resource) => resource.uri));
+
+    // Every `skill://…` URI written in the guidance has to be one of them: a pointer to something
+    // unserved sends a caller somewhere that does not exist, which is worse than pointing nowhere.
+    const pointed = [...SKILL_BODY.matchAll(/skill:\/\/[^\s`)"]+/g)].map((match) => match[0]!);
+    expect(pointed.length, "the main file sends readers onward").toBeGreaterThan(0);
+    for (const uri of pointed) {
+      expect(served.has(uri), `${uri} is named but not served`).toBe(true);
+    }
+
+    // The skills extension is not in the client's own vocabulary, so its answer is asked for with a
+// schema that accepts whatever comes back rather than one that guesses at it.
+    const manifest = await client.request(
+      { method: "skills/list", params: {} },
+      z.unknown() as never,
+    );
+    const skills = (manifest as { skills?: unknown }).skills as
+      | { resources?: { uri: string; digest: string }[] }[]
+      | undefined;
+    const digests = new Map((skills?.[0]?.resources ?? []).map((file) => [file.uri, file.digest]));
+    for (const uri of pointed) {
+      expect(digests.get(uri), `${uri} has no digest in the manifest`).toBeTruthy();
+    }
+
+    // And the depth moved out is genuinely reachable rather than merely mentioned.
+    const authoring = await client.readResource({ uri: "skill://rich-media-markdown/references/authoring.md" });
+    const served_text = JSON.stringify(authoring.contents);
+    // Stripped of the emphasis that surrounds them in the prose: what is asserted is that the depth
+    // arrived, not that a particular span of markup survived the journey.
+    expect(served_text).toContain("rich");
+    expect(served_text).toContain("verbatim");
+    expect(served_text).toContain("offers.jsonl");
+  });
+
+  it("keeps the recipes ahead of the explanation they follow", () => {
+    // The session that motivated all this spent five turns learning what the tools were before it
+    // could make its first call. Reading down beats reading around, so the order is asserted.
+    expect(SKILL_BODY.indexOf("## Common tasks")).toBeLessThan(SKILL_BODY.indexOf("## The tools"));
+    expect(SKILL_BODY).toContain("read_document {\"path\": \"notes/index.md\"}");
+    expect(SKILL_BODY).toContain('list_documents {"directory": "decisions"}');
+    expect(SKILL_BODY.toLowerCase()).toContain("not the repository");
+    // Two ways to find it, both of which work from outside the process: ask the host what it
+    // started, or ask the server. A caller who has neither is left grepping the repository instead.
+    expect(SKILL_BODY).toContain("freehand mcp list");
+    expect(SKILL_BODY).toContain("spaceRoot");
+  });
+});
+
 describe("the mapping depth arrives with the server", () => {
   it("is served beside the main file, carrying the recipe whole", async () => {
     const read = (await client.readResource({
@@ -175,5 +228,21 @@ describe("the mapping depth arrives with the server", () => {
     const text = read.contents[0]?.text ?? "";
     expect(text).toContain("mapping-apps.md");
     expect(text.toLowerCase()).toContain("restart");
+  });
+});
+
+describe("what somebody about to use the view is told", () => {
+  it("serves the keys and the card's own questions as a document of its own", async () => {
+    const served = skillFiles();
+    const page = served.find((file) => file.uri.endsWith("/references/using-the-view.md"));
+    expect(page, "a reader looking for Escape should not have to read the whole skill").toBeDefined();
+    const text = page?.text ?? "";
+    expect(text).toMatch(/Escape/);
+    expect(text, "the key that surprises people is the one written down first").toContain(
+      "Full screen returns to inline",
+    );
+    // The manifest is computed from these bytes, so a document served but unlisted would fail verification.
+    const manifest = skillEntry();
+    expect(manifest.resources.some((entry) => entry.uri.endsWith("/references/using-the-view.md"))).toBe(true);
   });
 });

@@ -25,6 +25,7 @@ import { ConsentLedger } from "../mount/consent.js";
 import { DocumentHistory } from "./history.js";
 import type { RenderedDocument, Renderer } from "./renderer.js";
 import { createMilkdownEditor, type MilkdownEditor } from "../editor/edit.js";
+import { createTextSurface, type TextSurface } from "../editor/text-surface.js";
 import { documentPathToHash, hashToDocumentPath } from "./url.js";
 
 /**
@@ -187,6 +188,16 @@ export interface ShellEntry {
 
 export type Mode = "view" | "edit";
 
+/**
+ * How a Document is edited while in Edit Mode: as what it means, or as the text it is.
+ *
+ * Beside `Mode` rather than a third value of it. Edit Mode means "the position where a change may
+ * be written", and every safety rule hangs off that meaning; the surface is a question about how
+ * the document is shown *inside* it, and folding the two together would put it into every place
+ * asking whether a save is allowed.
+ */
+export type Surface = "rich" | "verbatim";
+
 export class Shell {
   private cards: Card[] = [];
   private mounter?: Mounter;
@@ -197,6 +208,13 @@ export class Shell {
   private text = "";
   private dirty = false;
   private editor?: MilkdownEditor | undefined;
+  /** Which surface the document is being edited through. */
+  private surface: Surface = "rich";
+  /** The surface each document was last edited through, within this session and no further. */
+  private readonly surfacesByDocument = new Map<string, Surface>();
+  private textSurface?: TextSurface | undefined;
+  /** Where each surface last left the caret in this document, within this session. */
+  private readonly caretBySurface: Partial<Record<Surface, number>> = {};
   /** The version this document was read as, which a save is checked against. */
   private readAs?: { size: number; mtimeMs: number } | undefined;
   // The edit-mark machinery: whether the document carries our swap file, the timer asking whether
@@ -309,19 +327,38 @@ export class Shell {
       () => void this.reloadNow(),
       "refresh-cw",
     );
-    this.elements["mode"] = button(bar, "mode", "Edit", () =>
-      this.setMode(this.mode === "view" ? "edit" : "view"),
-    "pencil");
+    this.elements["mode"] = button(bar, "mode", "Edit", () => {
+      const was = this.mode;
+      this.rememberUndo(() => this.setMode(was));
+      this.setMode(was === "view" ? "edit" : "view");
+    }, "pencil");
     this.elements["save"] = button(bar, "save", "Save", () => void this.saveCurrent(), "save");
     this.elements["save"].setAttribute("aria-disabled", "true");
     // Leaving the edit and throwing it away is a different act from saving, and it needs its
     // own control: without one, the only way out of an edit is to save it.
     this.elements["abort"] = button(bar, "abort", "Abort the edit", () => this.abortEditing(), "x");
     this.elements["abort"].hidden = true;
+    // Edit Mode holds two surfaces over one document, and the control that moves between them sits
+    // with the other acts on the file. Named for what a click will do, like the mode button is,
+    // and drawn only while there are two things to choose between.
+    this.elements["surface"] = button(bar, "surface", "Show the document's own text", () =>
+      this.setSurface(this.surface === "rich" ? "verbatim" : "rich"),
+    "code");
+    this.elements["surface"].hidden = true;
+    this.elements["surface"].dataset["surface"] = "rich";
     this.elements["config"] = button(bar, "config", "Configure", () => {
       this.toggle("config-panel");
       this.deps.drawConfiguration?.();
     }, "layout-grid");
+    // Read when pressed rather than when built: the bar is drawn before the body below it exists, so
+    // naming the column here would be naming something not yet made.
+    this.elements["files"] = button(bar, "files", "Show the files in this Space", () => {
+      const tree = this.elements["tree"];
+      if (tree === undefined) return;
+      tree.hidden = !tree.hidden;
+      this.elements["files"]?.setAttribute("aria-pressed", String(!tree.hidden));
+    }, "folder");
+    this.elements["files"].setAttribute("aria-pressed", "false");
     this.elements["toc"] = button(bar, "toc", "Contents", () => this.toggle("toc-panel"), "list");
     this.elements["fullscreen"] = button(
       bar,
@@ -339,8 +376,26 @@ export class Shell {
     );
     this.elements["comment"].setAttribute("aria-pressed", "false");
     this.setMode("view");
+    // Registered once the buttons exist: pressing Escape should walk back through the bar's acts,
+    // and only being able to recognise them as the bar's is what makes "the last thing I did" mean
+    // anything. Typing is left alone — Escape inside a field is for leaving the field.
+    globalThis.document.addEventListener("keydown", (event) => {
+      const pressed = event as unknown as { key: string; target: EventTarget | null };
+      if (pressed.key !== "Escape") return;
+      if (pressed.target instanceof HTMLElement) {
+        const writing = pressed.target.tagName;
+        if (writing === "TEXTAREA" || writing === "INPUT" || pressed.target.isContentEditable) return;
+      }
+      const last = this.undone.pop();
+      if (last === undefined) return;
+      event.preventDefault();
+      void last();
+    });
     const body = el(root, "div", "body");
     this.elements["tree"] = el(body, "nav", "tree");
+    // Shut to begin with: nothing here has been chosen by anyone yet, and a list of every file in the Space
+    // in front of a document someone opened to read it is a decision made for them.
+    this.elements["tree"].hidden = true;
     const pane = el(body, "main", "document");
     this.elements["document"] = el(pane, "div", "document-view");
     this.elements["config-panel"] = el(body, "aside", "config-panel");
@@ -757,6 +812,9 @@ export class Shell {
     const modes = this.deps.displayModes?.() ?? { available: [], current: "inline" };
     if (modes.available.includes(wanted)) {
       try {
+        // Asked again next time round, which is precisely the way back: the choice flips against
+        // whatever state we are in now rather than returning to one remembered and possibly stale.
+        this.rememberUndo(() => this.toggleFullScreen());
         await this.deps.setDisplayMode?.(wanted);
         // The shell asked, so the shell records what it asked for; a host that ends up elsewhere
         // says so through host-context-changed, and that corrects it.
@@ -779,6 +837,17 @@ export class Shell {
 
   get isFullScreen(): boolean {
     return this.elements["fullscreen"]?.dataset["mode"] === "fullscreen";
+  }
+
+  /**
+   * Let every mounted card reconsider its measure.
+   *
+   * The surface changing shape is the moment a size chosen for the old one stops being true — full screen and
+   * back again doubles the room a diagram has and leaves it at yesterday's width unless someone asks. A card
+   * left fluid by the stylesheet answers nothing here; this is only for heights an app reported.
+   */
+  relayoutCards(): void {
+    for (const card of this.cards) card.relayout();
   }
 
   /** Called when the way the View is shown changes, whichever way it changed. */
@@ -859,6 +928,7 @@ export class Shell {
     this.updateNavState();
     this.readAs = this.deps.versionOf?.(relativePath);
     this.text = text;
+    for (const surface of ["rich", "verbatim"] as const) delete this.caretBySurface[surface];
     this.rendered = this.deps.render(text);
     const view = this.elements["document"];
     if (view) view.innerHTML = this.rendered.html;
@@ -989,10 +1059,17 @@ export class Shell {
     bar?.setAttribute("data-mode", mode);
     const abort = this.elements["abort"];
     if (abort) abort.hidden = mode !== "edit";
-    const format = this.elements["format-bar"];
-    if (format) format.hidden = mode !== "edit";
-    if (mode === "edit") void this.showEditor();
-    else {
+    const surfaceToggle = this.elements["surface"];
+    if (surfaceToggle) surfaceToggle.hidden = mode !== "edit";
+    if (mode === "edit") {
+      // A document is opened on the surface it was last edited through, which for a document nobody
+      // has edited yet is the rich one. The memory is this session's and is never written anywhere.
+      const remembered =
+        this.currentDocument === undefined ? undefined : this.surfacesByDocument.get(this.currentDocument);
+      this.surface = remembered ?? "rich";
+      this.applySurfaceChrome();
+      void this.showEditor();
+    } else {
       this.releaseMarkIfHeld();
       this.teardownEditor();
       this.showRendered();
@@ -1010,7 +1087,7 @@ export class Shell {
    * The editor is built when Edit is asked for and taken down when View is, because a view
    * sitting under the rendered document would be a second opinion about what it looks like.
    */
-  private async showEditor(): Promise<void> {
+  private async showEditor(handed?: string): Promise<void> {
     const view = this.elements["document"];
     if (!view) return;
     const marked = this.currentDocument;
@@ -1024,11 +1101,19 @@ export class Shell {
         refusal = String(fault instanceof Error ? fault.message : fault);
       }
       if (refusal !== undefined) {
-        this.showNotice(refusal);
+        // Out of edit mode first, and told afterwards: a notice written into the pane would be
+        // erased by the render that returns us there, which reads as a flash rather than an answer
+        // — and a person who saw something appear and vanish has been given nothing at all.
         this.setMode("view");
+        this.showNotice(refusal);
         return;
       }
       this.holdingLock = true;
+    }
+    const start = handed ?? this.text;
+    if (this.surface === "verbatim") {
+      this.buildVerbatim(start);
+      return;
     }
     this.teardownEditor();
     view.innerHTML = "";
@@ -1036,10 +1121,11 @@ export class Shell {
     try {
       editor = await createMilkdownEditor(view);
     } catch (fault) {
+      // The same order as a refused edit: leave first, speak second, or the words never arrive.
+      this.setMode("view");
       this.showNotice(
         `The editor could not start: ${String(fault instanceof Error ? fault.message : fault)}`,
       );
-      this.setMode("view");
       return;
     }
     // The caret is put in the document as it is written, so there is a place to type before
@@ -1047,19 +1133,22 @@ export class Shell {
     editor.focus();
     this.watchFormat(editor);
     // Someone may have asked for View while the editor was being built.
-    if (this.mode !== "edit" || this.elements["document"] !== view) {
+    if (this.mode !== "edit" || this.surface !== "rich" || this.elements["document"] !== view) {
+      // Someone asked for another surface, or out of edit mode, while this one was being built.
       editor.destroy();
       return;
     }
     this.editor = editor;
     try {
-      editor.load(this.text);
+      editor.load(start);
+      this.restoreCaret("rich");
     } catch (fault) {
+      this.teardownEditor();
+      this.setMode("view");
+      // Told after leaving, for the reason above: a pane's own render would take the words with it.
       this.showNotice(
         `This document cannot be edited: ${String(fault instanceof Error ? fault.message : fault)}`,
       );
-      this.teardownEditor();
-      this.setMode("view");
       return;
     }
     // Anything typed marks the document as changed. The events are the editor's own, and
@@ -1243,7 +1332,17 @@ export class Shell {
     const version = this.deps.versionOf?.(path);
     if (version !== undefined) this.readAs = version;
     this.text = text;
-    if (this.mode === "edit" && this.editor !== undefined) {
+    if (this.mode === "edit" && this.textSurface !== undefined) {
+      this.reloadingOver = true;
+      try {
+        this.textSurface.load(text);
+      } finally {
+        this.reloadingOver = false;
+      }
+      this.dirty = false;
+      this.deps.setUnsavedEdits(false);
+      this.updateSaveState();
+    } else if (this.mode === "edit" && this.editor !== undefined) {
       this.reloadingOver = true;
       try {
         this.editor.load(text);
@@ -1442,6 +1541,149 @@ export class Shell {
     this.stopWatchingFormat = undefined;
     this.editor?.destroy();
     this.editor = undefined;
+    this.teardownTextSurface();
+  }
+
+  private teardownTextSurface(): void {
+    this.textSurface?.destroy();
+    this.textSurface = undefined;
+  }
+
+  /** Where the caret sits on the surface leaving, so the crossing can put it back later. */
+  private rememberCaret(surface: Surface): void {
+    const at =
+      surface === "verbatim" ? this.textSurface?.caret() : this.paneCaretOffset();
+    if (at !== undefined) this.caretBySurface[surface] = at;
+  }
+
+  /**
+   * How far into the pane's text the caret is, counted in characters.
+   *
+   * Only ever an estimate for the rich surface, whose caret lives in a ProseMirror position rather
+   * than in a string; measured through the browser's own selection, and undefined rather than
+   * guessed when there is no selection to measure.
+   */
+  private paneCaretOffset(): number | undefined {
+    const pane = this.elements["document"];
+    const selection = globalThis.getSelection?.() ?? undefined;
+    if (pane === undefined || selection === undefined || selection.rangeCount === 0) return undefined;
+    const anchor = selection.anchorNode;
+    if (anchor === null || !pane.contains(anchor)) return undefined;
+    const range = globalThis.document.createRange();
+    range.selectNodeContents(pane);
+    try {
+      range.setEnd(anchor, selection.anchorOffset);
+    } catch {
+      return undefined;
+    }
+    return range.toString().length;
+  }
+
+  /** Put a surface's caret back, where that surface can be told where it was. */
+  private restoreCaret(surface: Surface): void {
+    const at = this.caretBySurface[surface];
+    if (at === undefined) return;
+    if (surface === "rich") setCaretIn(this.elements["document"], at);
+  }
+
+  /** Which surface is showing. Nothing outside the shell needs it, and the tests ask. */
+  get currentSurface(): Surface {
+    return this.surface;
+  }
+
+  /** What a save writes, from whichever surface is showing. */
+  private activeSurfaceText(): string {
+    if (this.mode !== "edit") return this.text;
+    if (this.surface === "verbatim") return this.textSurface?.text() ?? this.text;
+    return this.editorText() ?? this.text;
+  }
+
+  /**
+   * Move between the two surfaces over one document.
+   *
+   * The words leave with the surface they were typed on *before* either side is taken down, and a
+   * crossing is not itself an edit: nothing here marks the document dirty. Choosing a surface is a
+   * way of looking at the document and typing into it, not a change to it.
+   */
+  setSurface(surface: Surface): void {
+    if (this.mode !== "edit" || surface === this.surface) return;
+    const handed = this.textOf(this.surface);
+    this.rememberCaret(this.surface);
+    this.surface = surface;
+    if (this.currentDocument !== undefined) this.surfacesByDocument.set(this.currentDocument, surface);
+    this.applySurfaceChrome();
+    this.teardownEditor();
+    void this.showEditor(handed);
+  }
+
+  /**
+   * What the departing surface holds, which is what the arriving one receives.
+   *
+   * Leaving the rich surface asks for the text a save there would write — except when nothing was
+   * edited, where the file's own text is handed over untouched: the splice joins blocks with a
+   * blank line and ends a document with a newline, so running an unedited document through it
+   * would rewrite bytes nobody asked about.
+   */
+  private textOf(leaving: Surface): string {
+    if (leaving === "verbatim") return this.textSurface?.text() ?? this.text;
+    // Nothing typed here means nothing to hand over but the file's own text. The signal is the
+    // shell's own dirty mark rather than a comparison of the two documents: milkdown's parsed tree
+    // is not the tree it holds a moment later, so asking the editor whether it changed answers
+    // "yes" immediately after loading, and a crossing would then rewrite a document nobody edited.
+    if (this.editor === undefined || !this.dirty) return this.text;
+    return this.editorText() ?? this.text;
+  }
+
+  /** The bar, the palette and the pane say which surface is showing. */
+  private applySurfaceChrome(): void {
+    const toggle = this.elements["surface"];
+    if (toggle !== undefined) {
+      // Named for what a click will do, the convention the mode and comment controls follow.
+      name(
+        toggle,
+        this.surface === "rich" ? "Show the document's own text" : "Show the document rendered",
+      );
+      drawIcon(toggle, this.surface === "rich" ? "code" : "type");
+      toggle.dataset["surface"] = this.surface;
+      toggle.setAttribute("aria-pressed", String(this.surface === "verbatim"));
+    }
+    this.elements["command-bar"]?.setAttribute("data-surface", this.surface);
+    this.elements["document"]?.setAttribute("data-surface", this.surface);
+    const format = this.elements["format-bar"];
+    // The palette is a way of changing meaning. Under the document's own text there is no meaning
+    // to change, and buttons that light up against characters would be lying about what they do.
+    if (format !== undefined) format.hidden = this.mode !== "edit" || this.surface !== "rich";
+  }
+
+  /**
+   * The document's own text, editable as text.
+   *
+   * Nothing here is parsed, so nothing can be re-flowed: what a save writes from this surface is
+   * exactly these bytes. The price is that a fence is a fence — no card mounts over it here.
+   */
+  private buildVerbatim(text: string): void {
+    this.teardownTextSurface();
+    const view = this.elements["document"];
+    if (view === undefined) return;
+    view.innerHTML = "";
+    this.textSurface = createTextSurface(view, {
+      onChange: () => {
+        // Words arriving from the disk are not typing, and must not mark the document dirty.
+        if (this.reloadingOver) return;
+        this.dirty = true;
+        this.deps.setUnsavedEdits(true);
+        this.updateSaveState();
+      },
+      onUndoEmpty: () => this.showNotice("There is nothing left to undo on this surface."),
+      onMixedEndings: () =>
+        this.showNotice(
+          "This document mixes line endings, so saving from here writes every one of them as \n.",
+        ),
+    });
+    const remembered = this.caretBySurface["verbatim"];
+    this.textSurface.load(text, remembered);
+    this.textSurface.focus();
+    this.watchExternalChanges();
   }
 
   private showRendered(): void {
@@ -1497,7 +1739,7 @@ export class Shell {
       this.showNotice("This Space does not say what version it served, so a save cannot be checked.");
       return;
     }
-    const text = this.editor === undefined ? this.text : this.editorText();
+    const text = this.activeSurfaceText();
     if (text === undefined) return;
     const result = await this.deps.save?.(path, text, expected);
     if (result === undefined) return;
@@ -1532,9 +1774,31 @@ export class Shell {
     }
   }
 
+  /**
+   * What Escape would undo, most recent first.
+   *
+   * Every act on the command bar that puts something on screen or takes it away says how to take back
+   * itself, and this keeps those — so Escape means "put that back", whatever "that" was a moment ago,
+   * rather than a fixed list of things guessed at in advance. Full screen is the case that made it worth
+   * doing: one key, one obvious meaning, and no need to know which panel happened to be open.
+   */
+  private undone: Array<() => void | Promise<void>> = [];
+
+  /** Remember how to take back an act just done on the command bar. */
+  private rememberUndo(undo: () => void | Promise<void>): void {
+    // Long enough to walk back through a few changes, short enough that nobody finds themselves
+    // escaping out of something they did three documents ago.
+    if (this.undone.length >= 8) this.undone.shift();
+    this.undone.push(undo);
+  }
+
   private toggle(key: string): void {
     const panel = this.elements[key];
-    if (panel) panel.hidden = !panel.hidden;
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    this.rememberUndo(() => {
+      panel.hidden = !panel.hidden;
+    });
   }
 
   /**
@@ -1546,6 +1810,12 @@ export class Shell {
    * Pins keep their own life elsewhere; this door belongs to threads.
    */
   private toggleCommentMode(): void {
+    if (!this.commenting && this.mode === "edit" && this.surface === "verbatim") {
+      // A comment is placed on rendered content, and there is none here. Saying so beats arming a
+      // cursor that places nothing wherever it is pointed.
+      this.showNotice("A comment is placed on the rendered document; switch to the rich surface first.");
+      return;
+    }
     this.commenting = !this.commenting;
     const control = this.elements["comment"];
     if (control !== undefined) {
@@ -1618,13 +1888,14 @@ export class Shell {
         language,
         candidates: candidatesFor(this.deps.configuration(), language),
         chosen: chooseCandidate(this.deps.configuration(), language, meta),
+        noAppsWhy: unmapped?.message,
         noAppsFix: unmapped?.fix,
         onChoose: (candidate) => this.choose(element, language, candidate),
       });
       if (unmapped !== undefined) {
-        const note = el(element, "p", "unmapped");
-        note.textContent = unmapped.fix;
-        // Nothing is mapped, so there is nothing to consent to and nothing to mount.
+        // The reason used to be written into the card as a paragraph, which meant sentences that are
+        // not in the file appeared inside the person's codeblock. It is behind an icon now; what is
+        // left here is the fact that there is nothing to consent to and nothing to mount.
         this.cards.push(new Card({ language, meta, source }, element));
         continue;
       }
@@ -1742,6 +2013,37 @@ function button(
   drawIcon(node, icon);
   node.addEventListener("click", onClick);
   return node;
+}
+
+/**
+ * Put the caret `offset` characters into the pane's text, walking its text nodes to get there.
+ *
+ * A fallback rather than a mapping: the rich surface's caret is a position in a tree, and turning
+ * that into a character offset and back is arithmetic this shell does not need to get right. Where
+ * the offset lands past the end, the caret goes to the end rather than nowhere.
+ */
+function setCaretIn(pane: HTMLElement | undefined, offset: number): void {
+  if (pane === undefined || globalThis.document === undefined) return;
+  const selection = globalThis.getSelection?.() ?? undefined;
+  if (selection === undefined) return;
+  const walker = globalThis.document.createTreeWalker(pane, 4 /* SHOW_TEXT */);
+  let remaining = offset;
+  let node = walker.nextNode();
+  let last: Text | null = null;
+  while (node !== null) {
+    const length = node.textContent?.length ?? 0;
+    if (remaining <= length) break;
+    remaining -= length;
+    last = node as Text;
+    node = walker.nextNode();
+  }
+  const target = node ?? last;
+  if (target === null) return;
+  const range = globalThis.document.createRange();
+  range.setStart(target, Math.max(0, Math.min(target.textContent?.length ?? 0, remaining)));
+  range.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
 /** Say what a control is, in the two places a mark cannot say it. */

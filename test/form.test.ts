@@ -77,7 +77,7 @@ describe("the configuration form", () => {
     const snapshot = form.show();
     form.save(
       {
-        servers: { iso: { kind: "command", command: "x", args: [], env: { API_TOKEN: "s" }, cwd: undefined } },
+        servers: { iso: { kind: "command", command: "x", args: [], env: { API_TOKEN: "s" }, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false } },
         mappings: { d2: [candidate] },
       },
       snapshot.expected,

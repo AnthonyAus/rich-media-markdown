@@ -26,14 +26,16 @@ const FIELD = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/;
 export function parseFrontMatter(text: string): FrontMatter | undefined {
   if (!text.startsWith("---")) return undefined;
   const lines = text.split("\n");
-  // The closing fence has to be a line of its own; `---` inside a value is not an end.
+  // The closing fence has to be a line of its own; `---` inside a value is not an end. Each line
+  // is compared without the `\r` a Windows file leaves on it, while the offsets below stay counts
+  // into the file as it was read: recognising a line is not rewriting one, and `end` has to keep
+  // pointing at the file's own bytes so a splice lands where the person expects it.
   let close = -1;
   for (let index = 1; index < lines.length; index += 1) {
-    if (lines[index] === "---" || lines[index] === "..." || lines[index] === "") {
-      if (lines[index] !== "") {
-        close = index;
-        break;
-      }
+    const bare = (lines[index] ?? "").replace(/\r$/, "");
+    if (bare === "---" || bare === "...") {
+      close = index;
+      break;
     }
   }
   if (close === -1) return undefined;
@@ -41,7 +43,7 @@ export function parseFrontMatter(text: string): FrontMatter | undefined {
   const block = lines.slice(0, close + 1).join("\n");
   const fields: FrontMatterField[] = [];
   for (const line of lines.slice(1, close)) {
-    const found = FIELD.exec(line);
+    const found = FIELD.exec(line.replace(/\r$/, ""));
     if (found) fields.push({ key: found[1]!, value: found[2] ?? "" });
   }
   return { block, start: 0, end: block.length, fields };

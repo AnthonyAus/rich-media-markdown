@@ -16,6 +16,9 @@ const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 export type IconShape = readonly [tag: string, attributes: Record<string, string>];
 
 export const ICONS = {
+  folder: [
+    ["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 8 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }],
+  ],
   "arrow-left": [
     ["path", { d: "m12 19-7-7 7-7" }],
     ["path", { d: "M19 12H5" }],
@@ -168,6 +171,17 @@ export const ICONS = {
    */
   pencil: [
     ["path", { d: "M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" }],
+  ],  /**
+   * The other face of an **Editing Surface**. The verbatim side borrows the existing angle
+   * brackets — the file's own characters, which is what they already say — so only this one is
+   * drawn here: a letter under its rule, for the same document as rendered meaning. It does not
+   * exist in open-artifacts' set, so it is drawn rather than borrowed from a mark that means
+   * something else.
+   */
+  type: [
+    ["path", { d: "M4 7V4h16v3" }],
+    ["path", { d: "M9 20h6" }],
+    ["path", { d: "M12 4v16" }],
   ],
 } satisfies Record<string, readonly IconShape[]>;
 

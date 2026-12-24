@@ -91,6 +91,22 @@ The position of this application when the operator may change a **Document** and
 it. Outside it nothing is written, however much has changed.
 _Avoid_: edit toggle, source mode, write mode
 
+**Editing Surface**
+The way a **Document** is shown and changed while in **Edit Mode**. A document is edited through
+one of them at a time.
+_Avoid_: editor mode, raw mode, editor variant
+
+**Rich Surface**
+The **Editing Surface** that shows a **Document** as what it means — headings as headings, a fence
+as a source it can become a card — and edits that meaning rather than the characters.
+_Avoid_: WYSIWYG, visual mode
+
+**Verbatim Surface**
+The **Editing Surface** that shows a **Document**'s own text exactly as stored, and writes back
+exactly those bytes when the person saves. Named for what it preserves: *source mode* is refused
+above as a name for **Edit Mode**, and `source-editing` names the write path rather than this.
+_Avoid_: source mode, markdown mode, plain-text mode
+
 **View**
 This application in the position a chat host mounts it in: the frame a harness holds.
 Being a **View** does not stop it being a **Host** — the two are positions in different

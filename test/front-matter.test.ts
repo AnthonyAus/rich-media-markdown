@@ -28,6 +28,17 @@ describe("front matter", () => {
     expect(rendered.html).not.toContain("<p>---</p>");
   });
 
+  it("finds the block in a document written with Windows endings", () => {
+    const text = '---\r\nokf_version: "0.3"\r\ntitle: myKnowledgePlane\r\n---\r\n\r\n# Heading\r\n';
+    const fm = parseFrontMatter(text)!;
+    expect(fm.fields.map((field) => field.key)).toEqual(["okf_version", "title"]);
+    expect(fm.fields[0]!.value).toBe('"0.3"');
+    // The block is the file's own bytes, carriage returns included: what is recognised is a line,
+    // not a line that has been rewritten on the way past.
+    expect(text.slice(0, fm.end)).toBe(fm.block);
+    expect(fm.block).toContain("\r\n");
+  });
+
   it("quoting is a way of writing, not part of the value", () => {
     const fm = parseFrontMatter('---\ntitle: "Quoted"\n---\n')!;
     expect(renderFrontMatter(fm)).toContain("<dd>Quoted</dd>");

@@ -32,6 +32,10 @@ player by supplying its own targets and recipes.
   flash on the target before it is clicked, popup flash cards beside each step, step progress,
   and an exit that is always available (Escape or the card's Exit). While a session runs the
   player holds the pointer; the session never marks the document dirty and never saves.
+- Every session **opens fullscreen first** when the host offers it — the walkthrough deserves the
+  whole window — riding the display-mode channel the shell already holds; a host without
+  fullscreen teaches in the mode it has. Leaving fullscreen afterwards is the person's: the
+  session ends without touching the display mode.
 - **Keybinding steps** show the keys as pressed — the chord drawn as key caps with a one-line
   description — instead of a cursor move, and dispatch the keys to the surface when the recipe
   marks them performable.
@@ -48,7 +52,8 @@ player by supplying its own targets and recipes.
 
 - `teach-mode`: teaching requests filed from a comment thread or the harness prompt, the recipe
   catalogue they name, the board they wait on, and the performed walkthrough in the View —
-  badged cursor, target flash, flash cards, keybinding chords, and the no-write guarantee.
+  fullscreen first when the host offers it, badged cursor, target flash, flash cards, keybinding
+  chords, and the no-write guarantee.
 
 ### Modified Capabilities
 
@@ -62,8 +67,9 @@ mechanism is unchanged — the skill gains content, not a new way of being serve
 - `src/skill/`: `guidance.ts` gains the teaching section; `files.ts` serves the new
   `references/teach.md`, with the manifest computed from the bytes served as always.
 - `src/ui/`: the player module (generic: script in, surface adapter out), its overlay chrome, and
-  the wiring in `entry.ts` — polling for requests beside the comment poll, and the mounting call's
-  arguments checked for a request at boot, so a cold mount teaches too.
+  the wiring in `entry.ts` — polling for requests beside the comment poll, the mounting call's
+  arguments checked for a request at boot so a cold mount teaches too, and the session's
+  fullscreen request riding the display-mode channel the shell already holds.
 - `test/`: board and tool tests, player tests over a fake surface, and the load-bearing-name test
   extended to the new tools the skill names.
 - No new dependencies; no changes to the previews origin, the bus, or the write path.

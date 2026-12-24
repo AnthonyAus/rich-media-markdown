@@ -14,6 +14,7 @@
 import type { Configuration } from "../config/config.js";
 import type { Fault } from "../config/faults.js";
 import { Shell } from "../shell/shell.js";
+import type { Card } from "../mount/card.js";
 import { createDocumentRenderer } from "../shell/renderer.js";
 import type { ShellEntry } from "../shell/shell.js";
 import { Bridge } from "./bridge.js";
@@ -105,6 +106,198 @@ export interface StartOptions {
   readonly bridge?: Bridge;
 }
 
+/**
+ * Whether an app from this server may run, asked in the document rather than behind it.
+ *
+ * A dialog would be the obvious shape and is the wrong one here: this View lives in a frame whose
+ * size the host decides, and a modal inside it can cover the very document the question is about.
+ * So the question goes where the card is, in words a person reads next to what they were trying to
+ * see, and resolves when they answer or close it.
+ */
+/** Our name in a handshake, so an app knows who answered it rather than guessing. */
+const VIEW_VERSION = "0.5.0";
+
+/** The room a mounted frame actually has, reported because apps ask and size themselves to fit it. */
+function frameSizeOf(frame: HTMLIFrameElement): { width: number; height: number } {
+  const box = frame.getBoundingClientRect();
+  return { width: Math.round(box.width), height: Math.round(box.height) };
+}
+
+/**
+ * The frames we have mounted: where each is served from, whose card it belongs to, and the block's own text.
+ */
+const mountedFrames = new Map<HTMLIFrameElement, { origin: string; card: Card; source?: string }>();
+
+/** Which of its questions each frame has already been asked about, so the history says each once. */
+const heardFrom = new Map<HTMLIFrameElement, Set<string>>();
+
+let answeringSetup = false;
+
+/**
+ * Answer the questions mounted apps ask, and only of the frames we mounted.
+ *
+ * An app written as a widget inside a host opens by asking us something, then says when it has finished opening —
+ * and that second moment is when its text can actually be heard. Handing the code over when the document merely
+ * loaded had it arriving while the app was still working out who it was talking to: nobody listening yet, a
+ * spinner forever, and a history claiming the handover went. So the readiness announcement is what triggers it.
+ *
+ * The listener is registered here rather than at module load because the same file is imported by tests with no
+ * window attached, and looking up answers by comparing windows rather than keying on the frame element — what
+ * arrives is the window that spoke, and reading it as an element made every lookup miss.
+ */
+function answerMountedApps(): void {
+  if (answeringSetup || typeof globalThis.addEventListener !== "function") return;
+  answeringSetup = true;
+  globalThis.addEventListener("message", (event: MessageEvent) => {
+    let held: { origin: string; card: Card; source?: string } | undefined;
+    let speakerFrame: HTMLIFrameElement | undefined;
+    for (const [frame, entry] of mountedFrames) {
+      if (frame.contentWindow === event.source) {
+        held = entry;
+        speakerFrame = frame;
+        break;
+      }
+    }
+    const asked = event.data as { method?: string; id?: number | string; params?: unknown } | null;
+    if (held === undefined || asked === null || typeof asked !== "object" || asked.method === undefined) return;
+    // The text goes across whether or not the opening notice ever arrives. Their app answered nothing after
+    // `ui/initialize` while mine answers everything after it, and the difference is inside a host I cannot see from
+    // here — so rather than betting the diagram on a notice that may never come, the code is offered a few times
+    // over the first moments and then left alone. An app that heard it ignores the rest; one that missed it gets
+    // its second chance, which is the difference between a spinner and a diagram for somebody who cannot debug it.
+    if (asked.method === "ui/initialize") {
+      const text = held.source;
+      if (text !== undefined && text.trim().length > 0) {
+        if (speakerFrame === undefined) return;
+        const offers = [0, 400, 1200, 3000];
+        for (const delay of offers) {
+          const target = speakerFrame;
+          globalThis.setTimeout(() => {
+            if (target.contentWindow === null) return;
+            target.contentWindow.postMessage(
+              {
+                jsonrpc: "2.0",
+                method: "ui/notifications/tool-input",
+                params: { arguments: { code: text, language: held.card.spec.language, source: text } },
+              },
+              "*",
+            );
+          }, delay);
+        }
+      }
+    }
+
+    // Every question it asks is written down, once each: a history showing "answered the opening question" and
+    // nothing after could mean the app never spoke again or that we ignored it, and the list settles which.
+    let said: Set<string> | undefined;
+    for (const [frame, entry] of mountedFrames) {
+      if (entry === held) {
+        said = heardFrom.get(frame) ?? new Set<string>();
+        heardFrom.set(frame, said);
+        break;
+      }
+    }
+    if (said !== undefined && !said.has(asked.method)) {
+      said.add(asked.method);
+      held.card.record(`it asked for ${asked.method}`);
+    }
+    const speaker = event.source as unknown as Window;
+
+    // It has finished opening, so now is the moment to say what to draw.
+    if (asked.method === "ui/notifications/initialized") {
+      const text = held.source;
+      if (text !== undefined && text.trim().length > 0) {
+        speaker.postMessage(
+          {
+            jsonrpc: "2.0",
+            method: "ui/notifications/tool-input",
+            params: { arguments: { code: text, language: held.card.spec.language, source: text } },
+          },
+          "*",
+        );
+        held.card.record(`told it what to draw once it had opened (${text.split("\n").length} lines)`);
+      }
+      return;
+    }
+
+    if (asked.method !== "ui/initialize") return;
+    // Answered in the shape the app validates against: a negotiated protocol version echoed back from what it asked
+    // for rather than a number of our own invention, who we are, and no host capabilities beyond ones we genuinely
+    // have. Claiming `serverTools` or downloads we never answer would fail the app later, silently. Said in the
+    // card's history too, because "never asked", "asked and unanswered" and "answered, still waiting" are three
+    // different faults wearing one symptom.
+    held.card.record("answered the question it opens with");
+    const requested = (asked.params as { protocolVersion?: string } | undefined)?.protocolVersion;
+    speaker.postMessage(
+      {
+        jsonrpc: "2.0",
+        id: asked.id,
+        result: {
+          protocolVersion: typeof requested === "string" ? requested : "2025-11-21",
+          hostInfo: { name: "rich-media-markdown", version: VIEW_VERSION },
+          hostCapabilities: {},
+          hostContext: { containerDimensions: frameSizeOf(event.source as unknown as HTMLIFrameElement) },
+        },
+      },
+      "*",
+    );
+  });
+}
+
+/**
+ * Tell a mounted app what to draw, for the apps that wait to be told rather than fetching it themselves.
+ *
+ * Some views are written as widgets inside a host: they sit at "Waiting for…" until a message arrives carrying
+ * the code, and never look at their own address for anything. Framing such an app successfully is not the same
+ * as giving it something to render, so the block's text goes across once the document has arrived — recorded in
+ * the card's history either way, because silence here is indistinguishable from an app that simply failed.
+ */
+function handOver(
+  card: Card,
+  frame: HTMLIFrameElement,
+  url: string,
+): void {
+  const source = card.spec.source;
+  if (source === undefined || source.trim().length === 0) return;
+  let target: string;
+  try {
+    // Sent to the mount's own address rather than '*', so the code cannot travel to a page that moved the frame.
+    target = new URL(url).origin;
+  } catch {
+    return;
+  }
+  mountedFrames.set(frame, { origin: target, card, source });
+  frame.addEventListener("unload", () => mountedFrames.delete(frame));
+  // Registration only. What to draw goes across when the app says it has finished opening — sending at load time
+  // had it arriving before anybody was listening, which reads exactly like a message that never landed.
+}
+
+function askConsent(server: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const doc = globalThis.document;
+    const answer = (yes: boolean) => {
+      holder.remove();
+      resolve(yes);
+    };
+    const holder = doc.createElement("div");
+    holder.className = "consent-ask";
+    holder.setAttribute("role", "group");
+    const text = doc.createElement("p");
+    text.textContent = `An app from ${server} wants to run here. Allow it? Its source stays readable below whether you say yes or no.`;
+    const allow = doc.createElement("button");
+    allow.textContent = "Allow";
+    allow.setAttribute("aria-label", `Allow apps from ${server} to run in this document`);
+    allow.addEventListener("click", () => answer(true));
+    const refuse = doc.createElement("button");
+    refuse.textContent = "Not now";
+    refuse.setAttribute("aria-label", `Keep apps from ${server} out of this document`);
+    refuse.addEventListener("click", () => answer(false));
+    holder.append(text, allow, refuse);
+    doc.body?.appendChild(holder);
+    allow.focus?.();
+  });
+}
+
 export async function start(options: StartOptions = {}): Promise<Shell> {
   const bridge = options.bridge ?? new Bridge(window.parent as never);
   const root = options.root ?? document.getElementById("app") ?? document.body;
@@ -158,6 +351,8 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
   const holder =
     globalThis.crypto?.randomUUID?.().slice(0, 8) ?? `editor-${Math.random().toString(36).slice(2)}`;
   const storage = new HostStorage(bridge);
+  // Each mounted card's grant, so leaving a document spends exactly what was issued.
+  const grants = new Map<Card, string>();
   const render = await createDocumentRenderer();
   const shell = new Shell({
     root,
@@ -279,15 +474,126 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
         mtimeMs: answered.mtimeMs,
       };
     },
+    /**
+     * A card's app, asked for by the two tools that exist for it.
+     *
+     * The grant comes back with the URL and is kept beside the card that holds it, because a grant
+     * must not outlive its frame: spending it means naming which one, and the shell hands over the
+     * card rather than an id we might have mixed up.
+     */
+    mount: async (card) => {
+      // A choice made on this card is honoured here rather than remembered elsewhere: the block's
+      // own info string says which app it wants, so naming the chosen one is how that reaches the
+      // server without writing anything back into the file.
+      // The language is the fence's, whichever candidate on this card was toggled: a Candidate names
+      // an app among those mapped to one language, never a different language.
+      const wanted_server = (card.chosen ?? card.spec).server;
+      const named = /(?:^|\s)app=\S+/.test(card.spec.meta);
+      const wanted = wanted_server;
+      const meta =
+        wanted !== undefined
+          ? named
+            ? card.spec.meta.replace(/app=\S+/, `app=${wanted}`)
+            : `${card.spec.meta} app=${wanted}`.trim()
+          : card.spec.meta;
+      card.record(`asked ${wanted_server ?? card.spec.language}'s server for an app`);
+      const result = (await bridge.request("tools/call", {
+        name: "mount_codeblock_app",
+        // The block's own lines travel with the request, so an app drawing what it is handed has something
+        // to hand rather than a fallback of its own to guess at.
+        arguments: { language: card.spec.language, meta, ...(card.spec.source ? { source: card.spec.source } : {}) },
+      })) as ToolResult & {
+        structuredContent?: {
+          url?: string;
+          grant?: string;
+          missingFiles?: readonly string[];
+          movedPorts?: readonly string[];
+        };
+      };
+      const url = result.structuredContent?.url;
+      if (result.isError || url === undefined) {
+        // Said in the card's own history before it is thrown, so a failure has somewhere to be read from.
+        card.record(`refused: ${result.content?.map((part) => part.text ?? "").join(" ") || "no app was served"}`);
+        throw new Error(result.content?.map((part) => part.text ?? "").join(" ") || "No app was served.");
+      }
+      const moved = result.structuredContent?.movedPorts ?? [];
+      if (moved.length > 0) card.record(`its ports were moved: ${moved.join(", ")}`);
+      card.record(`served from ${url}`);
+      const grant = result.structuredContent?.grant;
+      if (typeof grant === "string") grants.set(card, grant);
+      // Framed, titled, and given nothing it does not need: the policy on the response is what
+      // bounds it, and this only says what the frame is for to whoever is reading a screen reader.
+      // Registered here rather than at load: the app asks the moment its document starts, so a listener set up
+      // later would miss the one question it needs answered before it will listen to anything else.
+      answerMountedApps();
+      const frame = globalThis.document.createElement("iframe");
+      // Only asked where an app looks for that name; handing it to every app would be handing out something
+      // nobody reads, dressed up as though it were meaningful.
+      const wantsNamedSource = /(?:^|\s)app=(?:[^\s]*\bd2\b)/i.test(meta) || card.spec.language === "d2";
+      frame.src = wantsNamedSource ? `${url}${url.includes("?") ? "&" : "?"}doc=current.d23d` : url;
+      frame.title = `${card.spec.language} codeblock${meta ? ` (${meta})` : ""}`;
+      frame.setAttribute("loading", "lazy");
+      // An address that stops answering says so in one line rather than leaving a blank rectangle for someone
+      // to interpret. Browsers report nothing else about a frame whose document failed to arrive.
+      frame.onerror = () => {
+        card.record("the address handed back never answered");
+        card.note(`The app at ${url} did not answer.`);
+      };
+      // An app that speaks the host protocol rather than fetching its own file has to be *told* what to draw.
+      // Mermaid's view sits on "Waiting for…" until a `ui/notifications/tool-input` arrives carrying `code`, so
+      // without this the card frames successfully and shows a spinner forever — mounted, permitted, and empty.
+      handOver(card, frame, url);
+      card.markMounted(frame);
+      const unfetched = result.structuredContent?.missingFiles ?? [];
+      if (unfetched.length > 0) {
+        card.record(`${unfetched.length} file(s) it asked for could not be served: ${unfetched.join(", ")}`);
+        card.note(
+          `Mounted, but ${unfetched.length} file${unfetched.length === 1 ? "" : "s"} it asked for were not available: ` +
+            `${unfetched.join(", ")}.`,
+        );
+      }
+    },
+    teardownCard: (card) => {
+      const grant = grants.get(card);
+      grants.delete(card);
+      if (grant === undefined) return;
+      void bridge.request("tools/call", { name: "unmount_codeblock_app", arguments: { grant } });
+    },
+    /**
+     * Consent, asked of the person in their own document rather than assumed.
+     *
+     * Once per server for the life of this View — the ledger remembers, so this runs for the first
+     * block from a server and never for the tenth. Saying no is an answer, not a fault: the source
+     * stays on screen either way.
+     */
+    consent: (server: string) => askConsent(server),
     displayModes: () => ({ available, current }),
     setDisplayMode: async (mode: string) => {
       const result = (await bridge.request("ui/request-display-mode", { mode })) as { mode?: string };
       // The host answers with the mode it ended up in, which is not always the one asked for.
       current = result?.mode ?? mode;
       if (current !== mode) shell.setFullScreen(current === "fullscreen");
+      // After the change rather than before: the new shape is what makes an old measure wrong, so asking
+      // earlier would scale against the width we are leaving.
+      shell.relayoutCards();
     },
   });
   await shell.start();
+  // A host resizing us says nothing about it — no message arrives either way — so the surface is watched
+  // directly. Coarse enough not to run on every pixel of a drag.
+  if (typeof globalThis.ResizeObserver === "function") {
+    let pending = false;
+    const watch = new globalThis.ResizeObserver(() => {
+      if (pending) return;
+      pending = true;
+      setTimeout(() => {
+        pending = false;
+        shell.relayoutCards();
+      }, 120);
+    });
+    const root = document.getElementById("app");
+    if (root !== null) watch.observe(root);
+  }
   shell.setFullScreen(current === "fullscreen");
 
   // A host may change how it shows the View without asking us, and the browser may change it under

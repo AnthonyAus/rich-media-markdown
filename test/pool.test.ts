@@ -7,7 +7,7 @@ const FIXTURE = path.join(import.meta.dirname, "fixtures", "fake-app-server.mjs"
 
 const CONFIGURATION: Configuration = {
   servers: {
-    "fake-app": { kind: "command", command: process.execPath, args: [FIXTURE], env: {}, cwd: undefined },
+    "fake-app": { kind: "command", command: process.execPath, args: [FIXTURE], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false },
   },
   mappings: { d2: [{ uri: "ui://fake/viewer.html", server: "fake-app" }] },
 };

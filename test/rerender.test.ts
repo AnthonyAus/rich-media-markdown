@@ -10,7 +10,7 @@ import { simpleRenderer } from "../src/shell/renderer.js";
 import { Shell } from "../src/shell/shell.js";
 
 const CONFIGURATION: Configuration = {
-  servers: { app: { kind: "command", command: "a", args: [], env: {}, cwd: undefined } },
+  servers: { app: { kind: "command", command: "a", args: [], env: {}, cwd: undefined, allowSameOrigin: false, allowUnsafeEval: false } },
   mappings: { d2: [{ uri: "ui://x", server: "app" }] },
 };
 
