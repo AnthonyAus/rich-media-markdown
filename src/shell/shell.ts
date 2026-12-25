@@ -203,8 +203,13 @@ export interface ShellDeps {
    *
    * Async, because the one rule for a markdown reference lives on the server — a tool and a
    * followed link resolve the same way, and a second rule here would be a second answer.
+   * What comes back is either the path the Space settled on, or its own words about why it
+   * could not: a refusal repeated as a generic sentence loses the only part worth reading.
    */
-  resolveLink?(target: string, containingDocument: string): Promise<string | undefined>;
+  resolveLink?(
+    target: string,
+    containingDocument: string,
+  ): Promise<string | { readonly path?: string; readonly message?: string } | undefined>;
   /**
    * Mount one codeblock's app. Absent means cards show their source and nothing mounts —
    * which is the honest state until there is a client to the app's own server.
@@ -1586,9 +1591,12 @@ export class Shell {
       this.showNotice("This Space cannot say where that link goes.");
       return;
     }
-    const resolved = await resolve(path, containingDocument);
+    const said = await resolve(path, containingDocument);
+    const resolved = typeof said === "string" ? said : said?.path;
     if (resolved === undefined) {
-      this.showNotice(`The link "${target}" was refused.`);
+      this.showNotice(said && typeof said === "object" && said.message !== undefined
+        ? said.message
+        : `The link "${target}" was refused.`);
       return;
     }
     await this.open(resolved);

@@ -172,6 +172,18 @@ describe("the shell", () => {
     expect(dom.window.document.querySelector(".notice")?.textContent).toContain("refused");
   });
 
+  it("keeps the Space's own words about a link it cannot read", async () => {
+    const told = makeShell({
+      resolveLink: () => ({ message: "No such reference: docs/wasm-guide.md" }),
+    });
+    await told.start();
+    await told.open("index.md");
+    click(dom.window.document.querySelector('a[data-link="notes/index.md"]'));
+    await settle();
+    expect(told.currentDocument).toBe("index.md");                 // nowhere moved, and nothing was hidden
+    expect(dom.window.document.querySelector(".notice")?.textContent)
+      .toContain("No such reference: docs/wasm-guide.md");
+  });
   it("asks the host to open a link that leaves the Space", async () => {
     const asked: string[] = [];
     const outbound = makeShell({

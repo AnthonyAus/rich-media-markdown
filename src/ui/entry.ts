@@ -430,8 +430,16 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
         name: "resolve_reference",
         arguments: { reference: target, from: directory },
       })) as ToolResult & { structuredContent?: { path?: string } };
-      if (result.isError) return undefined;
-      return result.structuredContent?.path;
+      if (result.isError) {
+        // The Space's own sentence travels on: "No such reference: ..." reads as an answer,
+        // while "was refused" reads as a broken wire.
+        const said = (result.content ?? []).map((part) => part.text ?? "").join(" ").trim();
+        return { message: said.length > 0 ? said : `The Space refused "${target}".` };
+      }
+      const settledOn = result.structuredContent?.path;
+      return typeof settledOn === "string" && settledOn.length > 0
+        ? { path: settledOn }
+        : { message: `This Space holds no document called "${target}".` };
     },
     save: (relativePath: string, text: string, expected: { size: number; mtimeMs: number }) =>
       storage.save(relativePath, text, expected),
