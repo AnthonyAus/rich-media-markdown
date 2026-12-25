@@ -90,6 +90,10 @@ Every one of these takes only what is named here; anything else sent to it is re
 - \`list_documents\` — takes \`directory\` (optional). A directory's entries, directories first;
   \`.\` is the Space root, and the result names the root it listed.
 - \`read_document\` — takes \`path\`. One document's text, size and mtime, byte for byte.
+- \`describe\` — takes \`path\`. A title and a brief description of one document, derived
+  from what it already says — front matter, first heading, opening prose — answering
+  \`{ title, summary }\`. Hosts name cards by this when they show several at once; the
+  convention is plain so any MCP app can answer it the same way. Mounts nothing itself.
 - \`resolve_reference\` — takes \`reference\`, and optionally \`from\`. A relative markdown
   reference; a directory selects \`index.md\`.
 - \`save_document\` — takes \`path\`, \`text\`, \`size\`, \`mtimeMs\`. The only way anything is

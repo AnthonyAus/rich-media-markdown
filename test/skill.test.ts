@@ -132,7 +132,7 @@ describe("the guidance cannot drift from the code", () => {
     // A skill that omits a tool sends someone to look for one that is not there. `save_document`
     // was left out when the server could not write; it can.
     for (const name of [
-      "list_documents", "read_document", "resolve_reference",
+      "list_documents", "read_document", "describe", "resolve_reference",
       "mount_codeblock_app", "unmount_codeblock_app", "save_document",
     ]) {
       expect(SKILL_BODY).toContain(name);

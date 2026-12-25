@@ -17,6 +17,8 @@
 --   - Edit Mode, editing locks, saving with the staleness check
 --   - Offers and comment threads: records that wait beside the documents
 --   - OKF collections: a directory holding an index.md is a collection
+--   - Captions: what a document is called and about, asked for on request, so a host
+--     showing many cards at once can name each before it mounts anything
 --
 -- Excludes:
 --   - CSP construction and asset serving internals (Host policy mechanics)
@@ -284,6 +286,22 @@ rule RefuseAUrlReference {
 
     @guidance
         -- Only references inside the Space can be resolved; a URL is refused outright.
+}
+
+rule AnswerWhatADocumentIsCalledAndAbout {
+    when: CaptionAsked(path)
+    ensures: CaptionAnswered(path)
+
+    @guidance
+        -- A caption is derived from what the document already says, never invented:
+        -- front matter's title and description when it carries them, else the first
+        -- heading outside a code fence, else the opening prose — cut brief, at a word
+        -- boundary. The file's own name stands in when no heading or front matter
+        -- will, and a summary is left empty rather than guessed at. The answer is
+        -- plain and stable — a title and a brief description — under the name any
+        -- host can look for, so any MCP app can implement the same convention: a
+        -- caption costs no mount, declares no interface, and writes nothing. A path
+        -- that is not a document is refused the way every read here is refused.
 }
 
 -- Configuration
