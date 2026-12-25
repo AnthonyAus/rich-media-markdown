@@ -280,6 +280,17 @@ rule RefuseAReferenceThatLeavesTheSpace {
         -- the Space is managed; nothing above it is.
 }
 
+rule HandALinkLeavingTheSpaceToTheHost {
+    when: OutsideLinkAsked(url)
+    ensures: LinkCarriedByHost(url)
+
+    @guidance
+        -- A link out of the Space belongs to whoever placed the View: asked through the
+        -- protocol's own ask, which reaches the person's own browser — or, for the mcp-app
+        -- conventions, their very next card. A host that cannot take it, or will not say
+        -- it can, leaves the address copied and said aloud rather than lost in silence.
+}
+
 rule RefuseAUrlReference {
     when: UrlReferenceAsked(reference)
     ensures: ReferenceRefused(reference)

@@ -28,7 +28,8 @@ const FILES: Record<string, string> = {
   "index.md": "# Root\n\nSee [the notes](notes/index.md).\n\n```d2 app=isometric\nA -> B\n```\n",
   "notes/index.md": "# Notes\n\n## Second\n",
   "notes/other.md": "# Other\n",
-  "about.md": "# About\n\nOut of [here](../../etc/passwd).\n",
+  "about.md": "# About\n\nOut of [here](../../etc/passwd). See the [paper](https://example.org/paper#sec)"
+    + " or write [someone](mailto:someone@example.org).\n",
   "plain.txt": "not a document",
 };
 
@@ -171,6 +172,32 @@ describe("the shell", () => {
     expect(dom.window.document.querySelector(".notice")?.textContent).toContain("refused");
   });
 
+  it("asks the host to open a link that leaves the Space", async () => {
+    const asked: string[] = [];
+    const outbound = makeShell({
+      resolveLink: () => undefined,
+      openOutside: async (url: string) => { asked.push(url); return { opened: true }; },
+    });
+    await outbound.start();
+    await outbound.open("about.md");
+    click(dom.window.document.querySelector('a[data-link="https://example.org/paper#sec"]'));
+    await settle();
+    expect(asked).toEqual(["https://example.org/paper"]);           // the section is not the address
+    expect(dom.window.document.querySelector(".notice")?.textContent).toContain("outside this window");
+  });
+
+  it("keeps the host's refusal, and the address, where they can be read", async () => {
+    const refused = makeShell({
+      resolveLink: () => undefined,
+      openOutside: async () => ({ opened: false, message: "The host would not. The address is copied to the clipboard." }),
+    });
+    await refused.start();
+    await refused.open("about.md");
+    click(dom.window.document.querySelector('a[data-link="mailto:someone@example.org"]'));
+    await settle();
+    expect(refused.currentDocument).toBe("about.md");               // the page stayed where it was
+    expect(dom.window.document.querySelector(".notice")?.textContent).toContain("copied to the clipboard");
+  });
   it("draws the configuration form when the bar asks for it", async () => {
     let drawn = 0;
     const withPanel = makeShell({ drawConfiguration: () => { drawn++; } });

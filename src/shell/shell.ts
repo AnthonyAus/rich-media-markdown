@@ -20,6 +20,19 @@ const PICKER_ROWS = 8;
 const PICKER_COLUMNS = 10;
 import { drawIcon, type IconName } from "./icons.js";
 import { Card } from "../mount/card.js";
+import {
+  DASHBOARD_LANGUAGE,
+  cellAddress,
+  findFences,
+  moveCell,
+  parseDashboard,
+  serialiseLayout,
+  spliceBody,
+  type DashboardCell,
+  type DashboardLayout,
+} from "../dashboard/layout.js";
+import { buildCanvas, renderCellFault, renderFenceFault, type Canvas } from "../dashboard/canvas.js";
+import { extractSection } from "../dashboard/paragraph.js";
 import { Mounter, type ObserverFactory } from "../mount/mounter.js";
 import { ConsentLedger } from "../mount/consent.js";
 import { DocumentHistory } from "./history.js";
@@ -98,6 +111,28 @@ export interface EditRecordStatus {
   readonly mtimeMs?: number | undefined;
 }
 
+/**
+ * Where a dashboard fence lands in the document, whichever surface put it there.
+ *
+ * The view renders a fence as a card with the source under `.src`; milkdown's rich surface renders
+ * it as its own `pre` with a `code` inside. Both are the fence, and a board has to be found in
+ * either, because a person arranges one in the rich surface and reads one in the view.
+ */
+const DASHBOARD_SELECTOR =
+  '.card[data-language="rich-media-dashboard"], pre[data-language="rich-media-dashboard"]';
+
+/**
+ * A block's own text, whichever surface put it on screen.
+ *
+ * The view's renderer puts it under `pre.src`; milkdown's editor leaves it in a `code`. Reading
+ * the wrong one of the two is not a small mistake: an empty string is a fence that parses as
+ * nothing at all, and a board would be reported as broken on the one surface it can be arranged on.
+ */
+function blockSource(element: HTMLElement): string {
+  const held = element.querySelector<HTMLElement>(".src") ?? element.querySelector<HTMLElement>("code");
+  return held?.textContent ?? "";
+}
+
 export interface ShellDeps {
   readonly root: HTMLElement;
   /** Every entry in a directory of the Space, relative paths included. */
@@ -158,6 +193,12 @@ export interface ShellDeps {
     expected: { size: number; mtimeMs: number },
   ): Promise<{ written: boolean; message?: string; bothVersions?: boolean }>;
   /**
+   * Ask the host to carry a link that leaves the Space, the address in hand. Absent means such links go nowhere:
+   * the shell cannot open a browser nor fetch the wide web from inside a frame a host placed here. Returns whether
+   * the host took it, and when it did not, what it said — words the shell puts where they can be read.
+   */
+  openOutside?(url: string): Promise<{ opened: boolean; message?: string }>;
+  /**
    * Resolve a link written in a document. Absent means links do nothing yet.
    *
    * Async, because the one rule for a markdown reference lives on the server — a tool and a
@@ -211,6 +252,17 @@ export type Surface = "rich" | "verbatim";
 
 export class Shell {
   private cards: Card[] = [];
+  /**
+   * The boards this document holds, in the order their fences appear, and the bodies any of them
+   * has been moved into but not yet saved.
+   *
+   * A move is held here rather than written anywhere: T11's rule is that nothing reaches the disk
+   * until someone has said save, and a cell that moved under the hand has not said anything yet.
+   */
+  private dashboards: { element: HTMLElement; ordinal: number; layout: DashboardLayout; canvas: Canvas }[] = [];
+  private readonly dashboardBodies = new Map<number, string>();
+  /** The body each move replaced, oldest first. This session's history, and no further. */
+  private readonly movesUndo: { ordinal: number; body: string | undefined }[] = [];
   private mounter?: Mounter;
   readonly history = new DocumentHistory();
   private mode: Mode = "view";
@@ -1483,8 +1535,7 @@ export class Shell {
     this.text = text;
     for (const surface of ["rich", "verbatim"] as const) delete this.caretBySurface[surface];
     this.rendered = this.deps.render(text);
-    const view = this.elements["document"];
-    if (view) view.innerHTML = this.rendered.html;
+    this.replacePane(this.rendered.html);
     this.dropVimSearch();
     this.dirty = false;
     this.deps.setUnsavedEdits(false);
@@ -1512,8 +1563,22 @@ export class Shell {
       return;
     }
     if (/^[a-z][a-z0-9+.-]*:/i.test(path) && !path.startsWith("skill://")) {
-      // A link out of the Space is a browser's job, and this page is in an iframe a host put here.
-      this.showNotice(`"${target}" is outside this Space, so it is not opened here.`);
+      // A link out of the Space belongs to whoever placed this frame: asked through the protocol's own ask,
+      // and answered either way — taken, or refused in words that say where the address went instead.
+      const outside = this.deps.openOutside;
+      if (outside === undefined) {
+        this.showNotice(`"${target}" is outside this Space, so it is not opened here.`);
+        return;
+      }
+      let answer: { opened: boolean; message?: string } | undefined;
+      try {
+        answer = await outside(path);
+      } catch (err) {
+        answer = { opened: false, message: err instanceof Error ? err.message : String(err) };
+      }
+      this.showNotice(answer?.opened === true
+        ? `Opened "${target}" outside this window.`
+        : answer?.message ?? `"${target}" is outside this Space, so it is not opened here.`);
       return;
     }
     const resolve = this.deps.resolveLink;
@@ -1563,7 +1628,7 @@ export class Shell {
     const view = this.elements["document"];
     if (view === undefined) return false;
     this.rendered = this.deps.render(text);
-    view.innerHTML = this.rendered.html;
+    this.replacePane(this.rendered.html);
     void this.decorateCodeBlocks();
     return true;
   }
@@ -1645,6 +1710,11 @@ export class Shell {
     const view = this.elements["document"];
     if (!view) return;
     const marked = this.currentDocument;
+    // This is asynchronous from the first word it writes, and the person can leave edit mode while
+    // it is between two of its awaits. Continuing then would put an editor — or a rendered
+    // document, or an emptied pane — where they have already gone, over whatever replaced it. The
+    // check by the editor's installation catches the editor; nothing caught the acts before it.
+    if (this.mode !== "edit") return;
     if (marked !== undefined && this.deps.acquireEdit !== undefined && !this.holdingLock) {
       // The edit is marked before a word can be typed into it: whoever arrives second finds the
       // mark and is told, not a stranger overwriting work in progress.
@@ -1665,12 +1735,22 @@ export class Shell {
       this.holdingLock = true;
     }
     const start = handed ?? this.text;
+    if (this.surface === "rich" && findFences(start).length > 0) {
+      // A board is arranged on its canvas, and the canvas cannot live in milkdown's DOM:
+      // ProseMirror re-renders what it owns and takes anything appended into it. So a document
+      // holding a board is edited on the rendered document — cells that move, Save on the bar —
+      // and its prose is changed as text on the Verbatim Surface, which is the file's own words.
+      this.teardownEditor();
+      this.rendered = this.deps.render(start);
+      this.showRendered();
+      return;
+    }
     if (this.surface === "verbatim") {
       this.buildVerbatim(start);
       return;
     }
     this.teardownEditor();
-    view.innerHTML = "";
+    this.replacePane("");
     let editor: MilkdownEditor;
     try {
       editor = await createMilkdownEditor(view);
@@ -1715,6 +1795,9 @@ export class Shell {
       this.updateSaveState();
     });
     this.watchExternalChanges();
+    // A board is drawn in the rich surface as well as the view: this is where it can be arranged,
+    // and the fence's own text stays in the document beside it.
+    void this.decorateDashboards();
   }
 
   /**
@@ -1908,8 +1991,7 @@ export class Shell {
       this.updateSaveState();
     } else {
       this.rendered = this.deps.render(text);
-      const view = this.elements["document"];
-      if (view) view.innerHTML = this.rendered.html;
+      this.replacePane(this.rendered.html);
       this.dirty = false;
       this.deps.setUnsavedEdits(false);
       this.updateSaveState();
@@ -2149,6 +2231,10 @@ export class Shell {
   private activeSurfaceText(): string {
     if (this.mode !== "edit") return this.text;
     if (this.surface === "verbatim") return this.textSurface?.text() ?? this.text;
+    // A document holding a board has no rich editor: the canvas is the surface. The file's own
+    // text is what a save writes from here, and asking an editor that was never built for its
+    // words would be a complaint rather than an answer.
+    if (this.editor === undefined) return this.text;
     return this.editorText() ?? this.text;
   }
 
@@ -2206,7 +2292,12 @@ export class Shell {
     const format = this.elements["format-bar"];
     // The palette is a way of changing meaning. Under the document's own text there is no meaning
     // to change, and buttons that light up against characters would be lying about what they do.
-    if (format !== undefined) format.hidden = this.mode !== "edit" || this.surface !== "rich";
+    // A document holding a board has no prose caret either: its Edit Mode moves cells and saves a
+    // fence, so buttons that light up against characters would be lying about what they do there.
+    if (format !== undefined) {
+      format.hidden =
+        this.mode !== "edit" || this.surface !== "rich" || this.dashboards.length > 0;
+    }
   }
 
   /**
@@ -2219,7 +2310,7 @@ export class Shell {
     this.teardownTextSurface();
     const view = this.elements["document"];
     if (view === undefined) return;
-    view.innerHTML = "";
+    this.replacePane("");
     this.textSurface = createTextSurface(view, {
       onChange: () => {
         // Words arriving from the disk are not typing, and must not mark the document dirty.
@@ -2240,13 +2331,44 @@ export class Shell {
     this.watchExternalChanges();
   }
 
+  /**
+   * Put new words where the document was shown, and tell everything mounted there first.
+   *
+   * A card holds a preview slot for as long as its grant lives, and a slot comes back only when
+   * the card is torn down. Wiping the pane without tearing anything down therefore spent a slot
+   * per card that was on screen — quietly, with no frame left behind to give it back. Pressing
+   * Edit after the scenes had drawn used to answer with "N cards are already mounted, and no more
+   * are mounted at once": the count was the ghost of the scene it had just replaced, and the board
+   * could not draw itself again. Found that way — the diagrams visible in View, and their refusal
+   * standing where they had been a moment after the pencil was pressed.
+   *
+   * Every way the pane is replaced goes through here, because a place that forgets is a place that
+   * leaks, and the leak is not visible until the slots run out.
+   */
+  private replacePane(html: string): void {
+    const view = this.elements["document"];
+    if (view === undefined) return;
+    this.mounter?.teardownDocument();
+    this.cards.length = 0;
+    this.dashboards.length = 0;
+    this.dashboardBodies.clear();
+    view.innerHTML = html;
+  }
+
   private showRendered(): void {
     const view = this.elements["document"];
     if (!view || this.rendered === undefined) return;
-    view.innerHTML = this.rendered.html;
+    // The boards went with the old pane: what is drawn now is new elements, and the list of them
+    // has to say so, or a move would be written against a fence that is no longer on screen.
+    this.replacePane(this.rendered.html);
     // The pins are drawn over what was just put up, and not before: drawing over an empty pane is
     // drawing over nothing.
     this.drawPins();
+    // Decoration, not merely the boards: what goes up is a whole document and every codeblock in
+    // it wants its card. Boards were decorated here alone while this was written, and the ordinary
+    // blocks came back undecorated whenever the pane was put up by this route — visible as a
+    // document with plain text where its diagram should be.
+    void this.decorateCodeBlocks();
   }
 
   /**
@@ -2293,8 +2415,12 @@ export class Shell {
       this.showNotice("This Space does not say what version it served, so a save cannot be checked.");
       return;
     }
-    const text = this.activeSurfaceText();
-    if (text === undefined) return;
+    const shown = this.activeSurfaceText();
+    if (shown === undefined) return;
+    // A board that moved is written by splicing its fence, whatever surface produced the text:
+    // the move is a change to the file, not to the way the file is being shown.
+    const text = this.applyDashboardBodies(shown);
+    this.warnAboutBrokenBoards(text);
     const result = await this.deps.save?.(path, text, expected);
     if (result === undefined) return;
     if (result.written) {
@@ -2428,10 +2554,19 @@ export class Shell {
     // The document is going, whatever happens next: cards are told before they are removed.
     this.mounter?.teardownDocument();
     this.cards.length = 0;
+    this.dashboards.length = 0;
+    this.dashboardBodies.clear();
     const elements = Array.from(view.querySelectorAll<HTMLElement>(".card"));
     for (const element of elements) {
       const language = element.dataset["language"] ?? "";
       const source = element.querySelector(".src")?.textContent ?? "";
+      // A dashboard is not a card with an app over it. It is a canvas, and it is drawn before the
+      // card machinery touches the block, because a chooser over a board would be a chooser over
+      // every cell at once.
+      if (language === DASHBOARD_LANGUAGE) {
+        await this.decorateDashboard(element);
+        continue;
+      }
       const faults = await this.deps.faultsFor(language);
       const unmapped = faults.find((fault) => fault.code === "no-candidates");
       const meta = element.dataset["meta"] ?? "";
@@ -2468,6 +2603,298 @@ export class Shell {
       if (this.mounter !== undefined && chosen?.server !== undefined) {
         this.mounter.watch(card);
       }
+    }
+  }
+
+  /**
+   * Draw a dashboard, or say why it cannot be drawn.
+   *
+   * A fence that will not parse keeps its own text on screen with the fault beside it, because a
+   * half-read layout is a fiction: no cell's placement can be trusted, so drawing the cells that
+   * parsed would be drawing a board nobody wrote. A fence that parses shows its canvas and keeps
+   * its text behind a control, because the text is still the record and a person may want to read
+   * or correct it.
+   */
+  private async decorateDashboard(element: HTMLElement): Promise<void> {
+    const source = blockSource(element);
+    const ordinal = this.dashboardOrdinalOf(element);
+    if (element.dataset["dashboardOrdinal"] === String(ordinal)) return;
+    element.dataset["dashboard"] = "true";
+    element.dataset["dashboardOrdinal"] = String(ordinal);
+    const parsed = parseDashboard(source);
+    if (!parsed.ok) {
+      element.dataset["state"] = "broken";
+      renderFenceFault(element, parsed.faults);
+      return;
+    }
+    // A board already moved this session is drawn where it was moved to, not where the file says.
+    const held = this.dashboardBodies.get(ordinal);
+    const heldAgain = held === undefined ? undefined : parseDashboard(held);
+    const layout = heldAgain !== undefined && heldAgain.ok ? heldAgain.layout : parsed.layout;
+    this.drawBoard(element, ordinal, layout);
+  }
+
+  /**
+   * Put a canvas in a fence, with the fence's own text behind a control.
+   *
+   * Drawn rather than decorated once, because a board is redrawn whenever the body behind it
+   * changes — a move, an undo — and the fence element is the same throughout.
+   */
+  private drawBoard(element: HTMLElement, ordinal: number, layout: DashboardLayout): void {
+    element.querySelector(".dashboard-canvas")?.remove();
+    element.querySelector(".dashboard-source-toggle")?.remove();
+    const path = this.currentDocument ?? "document.md";
+    const canvas = buildCanvas({
+      document: element.ownerDocument,
+      documentPath: path,
+      layout,
+      draggable: this.canArrange(),
+      onMove: (id, to) => this.arrange(id, to),
+      onResize: (id, to) => this.arrange(id, to),
+      report: (message) => this.showNotice(message),
+      onCell: (cell, slot) => {
+        void this.mountCellCard(cell, slot, path);
+      },
+      loadParagraph: (cell) => this.readParagraph(cell),
+    });
+    // The block's own text stays in the document, out of the way: it is the record, and it is what
+    // a plain renderer shows, so taking it away would make the board the only honest copy. It is
+    // `.src` in the view and a `<code>` under the editor's own `pre`, and it is the same thing in
+    // both: the fence as it is written.
+    const src = element.querySelector<HTMLElement>(".src") ?? element.querySelector<HTMLElement>("code");
+    if (src !== null) src.hidden = true;
+    const toggle = element.ownerDocument.createElement("button");
+    toggle.type = "button";
+    toggle.className = "dashboard-source-toggle";
+    toggle.textContent = "Show the fence's text";
+    toggle.addEventListener("click", () => {
+      if (src === null) return;
+      src.hidden = !src.hidden;
+      toggle.textContent = src.hidden ? "Show the fence's text" : "Hide the fence's text";
+    });
+    element.appendChild(toggle);
+    element.appendChild(canvas.element);
+    const existing = this.dashboards.find((each) => each.ordinal === ordinal && each.element === element);
+    if (existing !== undefined) {
+      existing.canvas = canvas;
+      existing.layout = layout;
+      return;
+    }
+    this.dashboards.push({ element, ordinal, layout, canvas });
+  }
+
+  /**
+   * Draw a board again from what it now says.
+   *
+   * With no body held the fence says the file's own words, which is where an undone first move
+   * comes back to: redrawing nothing would leave a board on screen that the file no longer agrees
+   * with, which is the one thing a canvas must never be.
+   */
+  private redrawBoard(board: { element: HTMLElement; ordinal: number }): void {
+    const held = this.dashboardBodies.get(board.ordinal);
+    const parsed = held === undefined ? parseDashboard(blockSource(board.element)) : parseDashboard(held);
+    if (!parsed.ok) return;
+    this.drawBoard(board.element, board.ordinal, parsed.layout);
+  }
+
+  /**
+   * Take the last move back.
+   *
+   * The Rich Surface's own undo belongs to the editor, and a document holding a board has no
+   * editor — so the moves this shell made are remembered here, one body per move, and this is what
+   * takes one back. It is this session's history and no further, like every other undo here.
+   */
+  undoArrangement(): boolean {
+    const last = this.movesUndo.pop();
+    if (last === undefined) return false;
+    const board = this.dashboards.find((each) => each.ordinal === last.ordinal);
+    if (board === undefined) return false;
+    if (last.body === undefined) this.dashboardBodies.delete(last.ordinal);
+    else this.dashboardBodies.set(last.ordinal, last.body);
+    this.redrawBoard(board);
+    this.dirty = this.dashboardBodies.size > 0;
+    this.updateSaveState();
+    this.deps.setUnsavedEdits(this.dirty);
+    return true;
+  }
+
+  /** Whether any move can be taken back, which is what a control would ask before offering it. */
+  get canUndoArrangement(): boolean {
+    return this.movesUndo.length > 0;
+  }
+
+  /**
+   * Which dashboard this is, counting the document's own boards in the order they appear.
+   *
+   * The count is the document's, not the shell's: a move is written by splicing the fence at this
+   * position in the file, so the number has to mean the same thing to both halves.
+   */
+  private dashboardOrdinalOf(element: HTMLElement): number {
+    const view = this.elements["document"];
+    if (view === undefined) return 0;
+    const boards = [...view.querySelectorAll<HTMLElement>(DASHBOARD_SELECTOR)];
+    const at = boards.indexOf(element);
+    return at === -1 ? 0 : at;
+  }
+
+  /**
+   * Draw the boards in whatever is on screen, and leave the blocks beside them alone.
+   *
+   * The rich surface is milkdown's, so a board there arrives as a code block like any other and
+   * has to be drawn again — this is where a person arranges one. The verbatim surface is not
+   * touched: a fence there is text, and its coordinates are changed by typing.
+   */
+  private async decorateDashboards(): Promise<void> {
+    const view = this.elements["document"];
+    if (view === undefined) return;
+    const boards = [...view.querySelectorAll<HTMLElement>(DASHBOARD_SELECTOR)];
+    for (const element of boards) await this.decorateDashboard(element);
+    // Said again here because whether this document holds a board is only known once the boards are
+    // drawn, and the palette's answer depends on it.
+    this.applySurfaceChrome();
+  }
+
+  /** Whether a cell may be picked up: Edit Mode, on the Rich Surface, and nowhere else. */
+  private canArrange(): boolean {
+    return this.mode === "edit" && this.surface === "rich";
+  }
+
+  /**
+   * Put a cell where it was dropped, and hold the fence that says so.
+   *
+   * Public because more than one surface can ask: a canvas the shell draws is one, and the
+   * editor's own rendering of the same fence is another. The cell is found by its id rather than
+   * by position in the shell's list, because a document may hold more than one board.
+   */
+  /**
+   * Whichever of the four numbers the gesture produced. A drag brings a place and no size; a pull
+   * on a corner brings a size and no place. Filling in what was not asked for happens here rather
+   * than at each call site, so neither caller has to know what the other one sent.
+   */
+  arrange(
+    id: string,
+    to: { x?: number; y?: number; w?: number; h?: number },
+  ): { ok: boolean; blocked?: readonly string[] } {
+    const board = this.dashboards.find((each) => each.layout.cells.some((cell) => cell.id === id));
+    if (board === undefined) return { ok: false };
+    return this.moveDashboardCell(board.ordinal, id, to);
+  }
+
+  private moveDashboardCell(
+    ordinal: number,
+    id: string,
+    to: { x?: number; y?: number; w?: number; h?: number },
+  ): { ok: boolean; blocked?: readonly string[] } {
+    const board = this.dashboards.find((each) => each.ordinal === ordinal);
+    if (board === undefined) return { ok: false };
+    // What the fence said before this move, which may be nothing: the file's own text is the
+    // baseline, and undoing the first move has to come back to it rather than to a copy of it.
+    const previous = this.dashboardBodies.get(ordinal);
+    const held = previous ?? serialiseLayout(board.layout);
+    const parsed = parseDashboard(held);
+    if (!parsed.ok) return { ok: false };
+    const now = parsed.layout.cells.find((each) => each.id === id);
+    if (now === undefined) return { ok: false };
+    // All four, whichever two were asked for: the file describes a cell whole, and so does the
+    // board on screen, so neither should have to guess what a gesture left out.
+    const asked = { x: to.x ?? now.x, y: to.y ?? now.y, w: to.w ?? now.w, h: to.h ?? now.h };
+    const outcome = moveCell(parsed.layout, id, asked);
+    if (!outcome.ok) return { ok: false, blocked: outcome.blocked };
+    this.movesUndo.push({ ordinal, body: previous });
+    if (this.movesUndo.length > 20) this.movesUndo.shift();
+    this.dashboardBodies.set(ordinal, outcome.text);
+    board.layout = outcome.layout;
+    // The board on screen moves with the hand, whether the hand was a pointer or a call.
+    board.canvas.place(id, asked);
+    this.dirty = true;
+    this.updateSaveState();
+    this.deps.setUnsavedEdits(true);
+    if (this.deps.save === undefined) {
+      this.showNotice("This Space cannot be written to, so the board's arrangement is kept for this session only.");
+    }
+    return { ok: true };
+  }
+
+  /** Mount the app a cell names, or say at that cell why there is none. */
+  private async mountCellCard(cell: DashboardCell, slot: HTMLElement, path: string): Promise<void> {
+    const language = cell.lang ?? "";
+    const meta = cell.app === undefined ? "" : `app=${cell.app}`;
+    const chosen = chooseCandidate(this.deps.configuration(), language, meta);
+    const canvas = slot.closest<HTMLElement>(".dashboard-canvas");
+    if (chosen === undefined) {
+      const faults = await this.deps.faultsFor(language);
+      const first = faults[0];
+      if (canvas !== null) {
+        renderCellFault(canvas, cell.id, {
+          message: first?.message ?? `No app is mapped for ${language}.`,
+          fix: first?.fix ?? `Map one for ${language} in the Space's configuration.`,
+        });
+      }
+      return;
+    }
+    // What the app is handed to draw: the document the cell names, which is the same thing a card
+    // hands over for a block of its own. A board's YAML is not a diagram, so the fence does not
+    // stand in for it.
+    const drawn = cell.source === undefined ? "" : await this.readCellSource(cell.source);
+    const card = new Card({ language, meta, source: drawn, server: chosen.server, uri: chosen.uri }, slot);
+    card.address = cellAddress(path, cell.id);
+    this.cards.push(card);
+    this.mounter?.watch(card);
+  }
+
+  /** The text a cell's app is handed, or nothing when the document cannot be read. */
+  private async readCellSource(reference: string): Promise<string> {
+    try {
+      return await this.deps.read(reference);
+    } catch {
+      return "";
+    }
+  }
+
+  /** A paragraph cell's words, read from the Space and never copied into the fence. */
+  private async readParagraph(cell: DashboardCell): Promise<string | undefined> {
+    const reference = cell.doc ?? "";
+    const cut = reference.indexOf("#");
+    const path = cut === -1 ? reference : reference.slice(0, cut);
+    try {
+      const text = await this.deps.read(path);
+      return extractSection(text, cut === -1 ? undefined : reference.slice(cut + 1));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * The boards' moved fences, applied to whatever text is about to be written.
+   *
+   * A splice into each fence's body and nothing else, so a board that moved leaves the rest of
+   * the document byte for byte what it was. Applied newest fence last, recomputing where each one
+   * sits, because a splice moves the bytes below it.
+   */
+  private applyDashboardBodies(text: string): string {
+    let out = text;
+    const ordinals = [...this.dashboardBodies.keys()].sort((a, b) => b - a);
+    for (const ordinal of ordinals) {
+      const body = this.dashboardBodies.get(ordinal);
+      if (body === undefined) continue;
+      const fence = findFences(out).find((each) => each.index === ordinal);
+      if (fence === undefined) continue;
+      out = spliceBody(out, fence, body);
+    }
+    return out;
+  }
+
+  /** Name a board that will not parse at the moment of saving, and save anyway. */
+  private warnAboutBrokenBoards(text: string): void {
+    for (const fence of findFences(text)) {
+      const parsed = parseDashboard(text.slice(fence.bodyStart, fence.bodyEnd));
+      if (parsed.ok) continue;
+      const first = parsed.faults[0];
+      if (first === undefined) continue;
+      this.showNotice(
+        `The dashboard in this document is not readable: ${first.message} — ${first.fix} It has been saved as it stands.`,
+      );
+      return;
     }
   }
 
@@ -2521,7 +2948,7 @@ export class Shell {
     const configuration = this.deps.configuration();
     const languages = Object.keys(configuration.mappings);
     const servers = Object.keys(configuration.servers);
-    view.innerHTML = "";
+    this.replacePane("");
     el(view, "h2", "empty-title").textContent = "This Space holds no documents.";
     el(view, "p", "empty-body").textContent =
       `A Space is the directory this was started at. Add a .md file to it and it will appear here. ` +

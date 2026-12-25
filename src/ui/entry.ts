@@ -17,7 +17,7 @@ import { Shell } from "../shell/shell.js";
 import type { Card } from "../mount/card.js";
 import { createDocumentRenderer } from "../shell/renderer.js";
 import type { ShellEntry } from "../shell/shell.js";
-import { Bridge } from "./bridge.js";
+import { Bridge, splitSides } from "./bridge.js";
 
 interface ToolResult {
   readonly content?: { type: string; text?: string }[];
@@ -299,7 +299,9 @@ function askConsent(server: string): Promise<boolean> {
 }
 
 export async function start(options: StartOptions = {}): Promise<Shell> {
-  const bridge = options.bridge ?? new Bridge(window.parent as never);
+  // Sent to the frame that raised this one, heard on this one: a host answers into the frame, so
+  // listening on the parent would hear nothing and the page would draw nothing. See `splitSides`.
+  const bridge = options.bridge ?? new Bridge(splitSides(window.parent as never, window as never));
   const root = options.root ?? document.getElementById("app") ?? document.body;
 
   // The host must not send us anything before this goes out.
@@ -332,6 +334,10 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
       };
     }) ?? {};
   const hostContext = hello.hostContext ?? {};
+  // What the host said it can do, said the same way as the modes above: a capability is read as presence, and
+  // an ask is only made of a host that has said it could take one.
+  const hostCapabilities =
+    ((loaded0 as { hostCapabilities?: Record<string, unknown> })?.hostCapabilities) ?? {};
   const available = hostContext.availableDisplayModes ?? [];
   let current = hostContext.displayMode ?? "inline";
 
@@ -390,6 +396,26 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     // host that sends none simply never sets it, and the Space's own order answers.
     initialDocument: mountPathOf,
     versionOf: (relativePath: string) => storage.versionOf(relativePath),
+    // A link leaving the Space is the host's to open: asked through the protocol's own surface, which reaches
+    // the person's own browser (or, for the mcp-app conventions, their very next card). When the host cannot
+    // take it, the address goes to the clipboard so the person carries it themselves rather than losing it.
+    openOutside: async (url: string) => {
+      if (hostCapabilities["openLinks"] === undefined) {
+        return { opened: false, message: "This host does not say it can open links, so none was asked for." };
+      }
+      try {
+        await bridge.request("ui/open-link", { url });
+        return { opened: true };
+      } catch (err) {
+        const said = err instanceof Error ? err.message : String(err);
+        try {
+          await navigator.clipboard.writeText(url);
+          return { opened: false, message: `${said} The address is copied to the clipboard.` };
+        } catch {
+          return { opened: false, message: `${said} Copy it by hand: ${url}` };
+        }
+      }
+    },
     // One rule for a markdown reference: the same one `resolve_reference` uses, so a link and a
     // tool cannot disagree about where a relative reference goes.
     // The tool asks for the **directory** a reference is written in, and a link is written in a
