@@ -46,7 +46,9 @@ describe("the server's tool surface", () => {
     // This client mounts nothing, so the two mount tools are not registered here; the CLI's does.
     expect(names(tools).sort()).toEqual(
       [
-        "list_documents", "read_document", "resolve_reference", "save_document",
+        // The caption convention arrived with hosts that show many cards at once: `describe`
+        // answers what a document is called and about, so any MCP app can implement the same one.
+        "list_documents", "read_document", "describe", "resolve_reference", "save_document",
         "offer_concept", "pending_offers", "take_offers",
         "begin_edit", "end_edit", "note_edit", "edit_status",
         "send_comment", "pending_comments", "reply_comment", "comment_replies", "drop_comment",
@@ -131,7 +133,10 @@ describe("the rules we enforce on others, applied to ourselves", () => {
   // answer a person declare an interface; tools that answer the machine do not.
   // The comment board joins the edit records as cardless: its interface is the comment box in
   // the View itself, and mounting another viewer for each reply poll would be noise squared.
+  // `describe` answers a machine asking for a caption, so it mounts nothing itself: a host that
+  // calls it while arranging cards must not end up with a second viewer for the same document.
   const CARDLESS = new Set([
+    "describe",
     "begin_edit", "end_edit", "note_edit", "edit_status",
     "send_comment", "pending_comments", "reply_comment", "comment_replies", "drop_comment",
   ]);
@@ -252,5 +257,39 @@ describe("tools that were too agreeable with their arguments", () => {
     const answer = await client.callTool({ name: "read_document", arguments: { path: "nope.md" } });
     const said = JSON.stringify(answer);
     expect(said).toContain(`No document at nope.md; the Space is rooted at ${root}`);
+  });
+});
+
+describe("the describe caption", () => {
+  const describeDoc = async (name: string, args: Record<string, unknown>) =>
+    (await client.callTool({ name, arguments: args })).structuredContent as { title: string; summary: string };
+
+  it("takes a title from front matter when the document carries one", async () => {
+    writeFileSync(path.join(root, "notes", "titled.md"), "---\ntitle: Tuned Title\ndescription: A one-line stand-in.\n---\n\n# Real Heading\n");
+    const got = await describeDoc("describe", { path: "notes/titled.md" });
+    expect(got.title).toBe("Tuned Title");
+    expect(got.summary).toBe("A one-line stand-in.");
+  });
+
+  it("falls back to the first heading, then to opening prose, then to the file's name", async () => {
+    writeFileSync(path.join(root, "notes", "headed.md"), "# A Heading\nSome prose after it.\n");
+    expect((await describeDoc("describe", { path: "notes/headed.md" })).title).toBe("A Heading");
+    writeFileSync(path.join(root, "notes", "prose-only.md"), "Just words, no marks at all.\n");
+    const plain = await describeDoc("describe", { path: "notes/prose-only.md" });
+    expect(plain.title).toBe("prose only");
+    expect(plain.summary).toBe("Just words, no marks at all.");
+  });
+
+  it("never reads a title or summary out of a fenced example", async () => {
+    writeFileSync(path.join(root, "notes", "fenced.md"), "```md\n# Not a heading\n```\n\n# The Heading\n");
+    const got = await describeDoc("describe", { path: "notes/fenced.md" });
+    expect(got.title).toBe("The Heading");
+    expect(got.summary).toBe("");
+  });
+
+  it("refuses stray arguments the way every other tool here does", async () => {
+    const answer = await client.callTool({ name: "describe", arguments: { path: "index.md", directory: "." } });
+    const said = ((answer.content as { type: string; text: string }[])[0]?.text ?? "");
+    expect(said).toContain('describe takes path; "directory" is not one of them');
   });
 });

@@ -8,6 +8,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { accepts } from "./arguments.js";
+import { describeDocument } from "./describe.js";
 import { resolveReference } from "../space/references.js";
 import { Space } from "../space/space.js";
 import type { Storage } from "../storage/storage.js";
@@ -131,6 +132,33 @@ export function createServer({ space, storage, apps, previewOrigins }: ToolDeps)
           size: read.fingerprint.size,
           mtimeMs: read.fingerprint.mtimeMs,
         },
+      };
+    },
+  );
+
+  // The caption convention: hosts that show many app cards ask each server for a title and a
+  // brief description before they mount anything. Plain `describe`, stable shape — `{ title,
+  // summary }` in structuredContent — so any MCP app can answer the same question the same way.
+  // It deliberately carries no UI meta: describing content must not mount a second viewer card.
+  server.registerTool(
+    "describe",
+    {
+      title: "Describe content",
+      description:
+        "The title and a brief description of one document in the Space, derived from its front " +
+        "matter, first heading or opening prose. For hosts that caption cards: answers { title," +
+        " summary }, either possibly empty when the document says nothing more.",
+      inputSchema: accepts(
+        "describe",
+        { path: z.string().describe("Path relative to the Space root") },
+      ),
+    },
+    async ({ path }) => {
+      const read = await storage.read(path);
+      const { title, summary } = describeDocument(path, read.text);
+      return {
+        content: [{ type: "text", text: [title, summary].filter(Boolean).join("\n") }],
+        structuredContent: { title, summary },
       };
     },
   );
