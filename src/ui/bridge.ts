@@ -20,6 +20,25 @@ export interface JsonRpcMessage {
   readonly error?: { code: number; message: string };
 }
 
+/**
+ * A `Postable` that sends through one window and listens through another.
+ *
+ * A View lives between two of them and conflating them is a bug that shows as a blank page. It
+ * sends to the frame that raised it, and a host answers by posting *into* that frame — so what the
+ * View must listen for lands on its own window, not on the parent's. Listening on the parent hears
+ * nothing at all: no answer, no refusal, and no error to read. The handshake simply never
+ * completes, the document stays empty, and the only symptom is a page that drew nothing.
+ *
+ * Two windows are given rather than looked up so that a test can hold them apart, which is the one
+ * thing a single fake cannot do — one object playing both roles cannot lose a message.
+ */
+export function splitSides(sender: Postable, listener: Postable): Postable {
+  return {
+    postMessage: (message, targetOrigin) => sender.postMessage(message, targetOrigin),
+    addEventListener: (type, handleMessage) => listener.addEventListener(type, handleMessage),
+  };
+}
+
 /** The only thing this needs from the outside world. */
 export interface Postable {
   postMessage(message: unknown, targetOrigin: string): void;

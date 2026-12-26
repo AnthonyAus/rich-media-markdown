@@ -1,7 +1,7 @@
 /**
  * The edit records: vim-style swap files that mark a document as being edited, and answer for it.
  */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -61,6 +61,48 @@ describe("taking an edit", () => {
     if (second.taken) return;
     expect(second.message).toContain("first");
     expect(second.held?.holder).toBe("first");
+  });
+
+  it("gives two presses at the same moment each an answer instead of a raw error", async () => {
+    // Found by pressing Edit in a browser: two asks landed in one millisecond, took the same temp
+    // name because that name was only pid plus Date.now(), and the loser threw `EEXIST: file
+    // already exists` out of a tool call. The person saw a filesystem error where an answer about
+    // their edit belonged, could not enter edit mode, and concluded the pencil was broken.
+    const { locks, write } = await space();
+    await write("doc.md", "words\n");
+    const answers = await Promise.all([
+      locks.begin("doc.md", "first"),
+      locks.begin("doc.md", "second"),
+    ]);
+    const taken = answers.filter((answer) => answer.taken);
+    expect(taken.length).toBe(1);
+    const refused = answers.find((answer) => !answer.taken);
+    expect(refused?.message ?? "").toContain("first");
+    expect(refused?.message ?? "").not.toContain("EEXIST");
+  });
+
+  it("leaves no claim file behind after taking an edit", async () => {
+    // The temp name is a means, not a record: a leftover beside the document would be another
+    // hidden file for a person to find and wonder at.
+    const { locks, write } = await space();
+    await write("doc.md", "words\n");
+    await locks.begin("doc.md", "the view");
+    const left = (await readdir(dir!)).filter((name) => name.includes(".claim"));
+    expect(left).toEqual([]);
+  });
+
+  it("names the way out of a mark whose holder is gone", async () => {
+    // A View that is closed cannot end the edit it was holding, and a holder that is gone never
+    // will. A refusal that says only "their edit stands until it ends" leaves a person watching
+    // the bar flash red on every press with no indication of what to do about it.
+    const { locks, write } = await space();
+    await write("doc.md", "words\n");
+    await locks.begin("doc.md", "a view that has since closed");
+    const second = await locks.begin("doc.md", "the next person");
+    expect(second.taken).toBe(false);
+    if (second.taken) return;
+    expect(second.message).toContain("end_edit");
+    expect(second.message).toContain("force");
   });
 
   it("says so when the document does not exist, rather than locking air", async () => {

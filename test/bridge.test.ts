@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Bridge } from "../src/ui/bridge.js";
+import { Bridge, splitSides } from "../src/ui/bridge.js";
 
 /** A host on the other side of the frame boundary. */
 class FakeHost {
@@ -34,6 +34,11 @@ class FakeHost {
 
   send(method: string, params?: unknown): void {
     for (const listener of this.listeners) listener({ data: { jsonrpc: "2.0", method, params } });
+  }
+
+  /** Hand a message to whoever listens here, the way a browser hands one to a window. */
+  deliver(message: unknown): void {
+    for (const listener of this.listeners) listener({ data: message });
   }
 }
 
@@ -158,5 +163,42 @@ describe("the host bridge", () => {
     bridge.onMessage((method) => seen.push(method));
     host.send("ui/notifications/tool-result", { id: 1 });
     expect(seen).toEqual(["ui/notifications/tool-result"]);
+  });
+});
+
+describe("the two windows a View lives between", () => {
+  it("hears a host that answers into the frame", async () => {
+    // A browser gives two windows: the View sends to the frame that raised it, and a host answers
+    // by posting into it. Both ends of that are held apart here, because one fake playing both
+    // roles cannot lose a message and so cannot show what the wiring costs.
+    const frame = new FakeHost();
+    const host = new FakeHost();
+    const bridge = new Bridge(splitSides(host, frame));
+
+    const asked = bridge.request("tools/call", { name: "read_document" });
+    const said = host.sent.at(-1) as { id: number };
+    frame.deliver({ jsonrpc: "2.0", id: said.id, result: { content: [{ type: "text", text: "hello" }] } });
+
+    await expect(asked).resolves.toEqual({ content: [{ type: "text", text: "hello" }] });
+  });
+
+  it("loses an answer when it listens on the window it sends through", async () => {
+    // The wiring this replaces: one window for both directions. A host's answer lands on the frame,
+    // which is not where this listens, so nothing arrives — and nothing says so. Fifteen seconds of
+    // patience is the only thing that ends it, by which point the page has drawn nothing at all.
+    const host = new FakeHost();
+    const frame = new FakeHost();
+    const bridge = new Bridge(host);
+
+    let settled = false;
+    const asked = bridge.request("tools/call", { name: "read_document" });
+    void asked.then(() => {
+      settled = true;
+    });
+    const said = host.sent.at(-1) as { id: number };
+    frame.deliver({ jsonrpc: "2.0", id: said.id, result: { content: [] } });
+
+    await Promise.resolve();
+    expect(settled).toBe(false);
   });
 });

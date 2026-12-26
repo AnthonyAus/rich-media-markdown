@@ -27,8 +27,12 @@ the same viewer is a name people type and are then surprised by.
   `board.md#cell:scene` — and that is what mounting, consent, the failure states and the Event Bus's
   `codeblock` field carry. One broken cell never takes the board down.
 - **The canvas is read-only as to content and writable as to placement.** No cell is added, removed
-  or typed into from the board; cells move and resize, in the Rich Surface of Edit Mode and nowhere
-  else, and a move or resize marks the Document dirty for the person to save.
+  or typed into from the board; cells move and resize in Edit Mode and nowhere else, and a move or
+  resize marks the Document dirty for the person to save.
+- **A document holding a board has no rich editor.** Edit Mode shows the rendered Document with its
+  canvas movable and Save on the bar, because milkdown's editor owns its DOM and takes a canvas out
+  of it. The words around a board are changed through the surface that shows the Document's own
+  text.
 - **A write is a splice into that fence's body.** Every other byte of the Document is preserved, the
   same rule T13 holds for a single fence; the document is not re-serialised to move a cell.
 - **A fence that will not parse degrades whole.** Its YAML is shown as source with the fault named;

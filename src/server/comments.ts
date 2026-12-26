@@ -43,11 +43,16 @@ export function commentsPath(spaceRoot: string): string {
   return join(spaceRoot, ".markdown-mcp", "comments.jsonl");
 }
 
-export class CommentBoard {
-  constructor(readonly file: string) {}
+/** What the board tells someone the moment a question lands — the dispatcher's door, nothing more. */
+export interface CommentBoardOptions {
+  readonly onAsked?: ((ask: CommentAsk) => void) | undefined;
+}
 
-  static at(spaceRoot: string): CommentBoard {
-    return new CommentBoard(commentsPath(spaceRoot));
+export class CommentBoard {
+  constructor(readonly file: string, private readonly options: CommentBoardOptions = {}) {}
+
+  static at(spaceRoot: string, options?: CommentBoardOptions): CommentBoard {
+    return new CommentBoard(commentsPath(spaceRoot), options ?? {});
   }
 
   // One change at a time, the same discipline the queue keeps: two writers rewriting one file
@@ -89,7 +94,7 @@ export class CommentBoard {
     await rename(tmp, this.file);
   }
 
-  /** Ask a question from highlighted words. It waits for an answer. */
+  /** Ask a question from highlighted words. It waits for an answer, and tells the board's listener when it lands. */
   async ask(asked: Pick<CommentAsk, "document" | "anchor" | "body">): Promise<CommentAsk> {
     return this.exclusive(async () => {
       const row: Row = {
@@ -103,6 +108,18 @@ export class CommentBoard {
       await this.writeAll(all);
       const { kind: _kind, ...record } = row;
       void _kind;
+      // Told once the record is truly on the board — deferred so no answer ever waits on the
+      // listener, and wrapped because a dispatcher that throws must never alter send_comment.
+      if (this.options.onAsked !== undefined) {
+        const tell = this.options.onAsked;
+        setImmediate(() => {
+          try {
+            tell(record);
+          } catch {
+            /* The answer stands regardless of what the listener makes of it. */
+          }
+        });
+      }
       return record;
     });
   }

@@ -17,6 +17,11 @@ export interface ToolDeps {
   space: Space;
   storage: Storage;
   /**
+   * The comment pipeline: the board and its launcher, built once per server life. Absent means one
+   * built from this Space's environment — the normal case.
+   */
+  comments?: CommentPipeline | undefined;
+  /**
    * Mounting, when there is anything to mount. Absent means the server says so plainly rather
    * than failing with a TypeError from somewhere inside.
    */
@@ -48,7 +53,8 @@ import { APPS_EXTENSION, appsExtensionDeclaration } from "./apps.js";
 import { registerSaving } from "./saving.js";
 import { OfferQueue, registerOffers } from "./offers.js";
 import { LockStore, registerLocks } from "./locks.js";
-import { CommentBoard, registerComments } from "./comments.js";
+import { registerComments } from "./comments.js";
+import { createCommentPipeline, type CommentPipeline } from "./dispatch.js";
 
 export const UI_RESOURCE_URI = VIEWER_URI;
 export const UI_RESOURCE_MIME_TYPE = "text/html;profile=mcp-app";
@@ -57,7 +63,7 @@ export function uiMeta(): Record<string, unknown> {
   return { ui: { resourceUri: UI_RESOURCE_URI } };
 }
 
-export function createServer({ space, storage, apps, previewOrigins }: ToolDeps): McpServer {
+export function createServer({ space, storage, apps, previewOrigins, comments }: ToolDeps): McpServer {
   // The Skills extension is declared alongside the resources capability, which the specification
   // requires both of. A client issues skills/list and skills/get only after observing it.
   const server = new McpServer(
@@ -76,8 +82,10 @@ export function createServer({ space, storage, apps, previewOrigins }: ToolDeps)
   registerOffers(server, OfferQueue.at(space.root));
   // The edit records: vim-style swap files beside the documents, marking who is writing.
   registerLocks(server, new LockStore(space.root));
-  // The comment board: questions asked from words, answered by id, dropped when the thread closes.
-  registerComments(server, CommentBoard.at(space.root));
+  // The comment board: questions asked from words, answered by id, dropped when the thread closes —
+  // and, when the environment wakes a launcher up, picked up the moment they land.
+  const pipeline = comments ?? createCommentPipeline(space.root);
+  registerComments(server, pipeline.board);
   registerViewer(server, { previewOrigins });
   // The guidance travels with the server rather than in someone's home directory.
   registerSkill(server);

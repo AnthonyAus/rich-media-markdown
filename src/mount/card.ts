@@ -24,6 +24,12 @@ export interface CardSpec {
 
 export class Card {
   state: CardState = "source";
+  /**
+   * Where this card sits, when it sits somewhere finer than a document: a cell of a dashboard is
+   * addressed `board.md#cell:scene`, and that is what an event from it names as its codeblock.
+   * Absent for a card that is a whole codeblock, because then the document is the answer.
+   */
+  address?: string | undefined;
   failure?: { cause: string; fix: string };
   /**
    * Which mapped instance this card is showing, if the person toggled it. It belongs to this

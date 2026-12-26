@@ -30,6 +30,26 @@ describe("the View as a resource", () => {
     expect(text.includes("<!--BUNDLE-->")).toBe(false);
   });
 
+  it("declares the surface it is drawn on, rather than borrowing the host's", async () => {
+    // Framed by another page, a document with no surface of its own is a transparent one: the host's
+    // background becomes the page and the marks keep the browser's defaults, which is how a strip of
+    // `currentColor` icons came up black on black. `Canvas` with `CanvasText` is the pair the
+    // operating system keeps readable in both directions.
+    const text = await readViewer();
+    expect(text).toMatch(/html\s*\{[^}]*background:\s*Canvas/);
+    expect(text).toMatch(/html\s*\{[^}]*color:\s*CanvasText/);
+  });
+
+  it("gives the pinned bar somewhere to stand", async () => {
+    // A bar pinned over a document with no surface of its own lets that document scroll through
+    // it: the icons end up drawn across the first line of prose, which reads as a broken page
+    // rather than a scrolled one.
+    const text = await readViewer();
+    const bar = /\.command-bar\s*\{[^}]*\}/.exec(text)?.[0] ?? "";
+    expect(bar).toContain("position: sticky");
+    expect(bar).toMatch(/background:\s*Canvas/);
+  });
+
   it("says what to do when it has not been built", async () => {
     // A path with no package above it cannot find the root, and says so rather than
     // quietly serving nothing.

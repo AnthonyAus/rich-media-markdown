@@ -56,7 +56,12 @@ async function boot(document_ = DOCUMENT) {
             result = { content: [{ type: "text", text: "saved" }], isError: false };
           }
         }
-        for (const l of listeners) l({ data: { jsonrpc: "2.0", id: m.id, result } });
+        // A host answers by posting into the frame, so the answer lands on the frame's window —
+        // which here is this window, and not the fake's own list of listeners. Answering the fake
+        // instead would prove the wiring a View cannot use: one that listens where no answer lands.
+        dom.window.dispatchEvent(
+          new dom.window.MessageEvent("message", { data: { jsonrpc: "2.0", id: m.id, result } }),
+        );
       }, 0);
     },
     addEventListener(_t: string, l: (e: { data: unknown }) => void) {

@@ -235,6 +235,52 @@ freehand mcp read-resource markdown-mcp skill://rich-media-markdown/SKILL.md
 A session that hit this spent five turns proving this server was fine before finding the above. That
 is the reason the note exists.
 
+## Answering comment asks
+
+A comment ask normally waits for a person who has time to notice it. The server can also hand a
+waiting ask to a headless answering run the moment it is recorded — a **Dispatch** — so an ask
+raised from a rendered concept comes back answered while nobody watches. The board is the queue:
+a waiting ask is the job, the reply row landing under it is the completion, and nothing else is
+tracked anywhere.
+
+Three modes, read from the environment at start and reported there once:
+
+| `MARKDOWN_MCP_AUTO_ANSWER` | What happens when an ask lands |
+| --- | --- |
+| `off` *(default)* | Nothing leaves the module. The board behaves exactly as before. |
+| `dry-run` | The framed task is written to `.markdown-mcp/dispatch-<id>.md` beside the board and one line goes to `.markdown-mcp/dispatch.log`. Nothing is launched. |
+| `live` | As above, plus a configured command is spawned detached with the frame as a single argument. |
+
+To watch dry-run without touching the code: start the server with
+`MARKDOWN_MCP_AUTO_ANSWER=dry-run` in its environment, raise a question from any rendered
+concept, and read the frame and the log under `<space>/.markdown-mcp/`.
+
+Two further knobs shape the launch, both optional:
+
+- `MARKDOWN_MCP_DISPATCH_CMD` — the command template, whitespace-split into argv. `{task}` marks
+  where the frame is placed as exactly one argument; without the marker the frame is appended.
+  No shell is involved, ever, and the body never passes through one: a question asking for
+  `$(rm -rf)` travels as the characters `$(rm -rf)`. The default is a headless Freehand run,
+  `freehand -p {task} --json`; any harness works as long as it can be handed text and reach this
+  Space's MCP server.
+- `MARKDOWN_MCP_DISPATCH_CWD` — the directory the run spawns in. Absent means the Space root;
+  cwd decides which project configuration, skills and trust gates the harness loads, so it is
+  declared rather than inherited by accident.
+
+The frame is the contract. It names the ask's id, quotes the question between markers as data
+(capped, with the cut written down when it exceeds two thousand characters), and limits the run
+to reading documents and answering that one thread: `reply_comment` is the only write, a concept
+change is proposed in the reply rather than made, and saving a document is not part of a
+dispatch. Attempts are counted in the dispatch log and capped at three per ask: a question whose
+runs have burned their attempts is given up on, once, visibly — a harness that cannot reach the
+board fails loudly per start and then stops costing tokens. Start-up reconciles whatever a
+crashed life left waiting, oldest first, one run in flight per Space.
+
+The honest limits: a live run holds the owner's full tooling — the frame scopes it, the dispatch
+log and normal review audit it, and dry-run exists precisely so that scoping is checked before
+tokens move. And a run without this Space's MCP server configured and trusted simply never
+answers; its asks stay pending until the cap says so.
+
 ## What is deliberately not built
 
 Every item here is a decision rather than unfinished work — the build is complete, and these are
@@ -249,8 +295,14 @@ the things that were left out on purpose:
   it is not persisted into the info string and it does not mark the document changed. Reopening a
   document starts from the configuration's default.
 - **The preview drawer, theming, narrow layouts and accessibility work.** Later phases.
-- **Two questions are still open, and both are additive:** what a dashboard codeblock does, and
-  what the comment mini-chat does. They block nothing.
+- **A mini-chat around a comment thread.** An ask can be answered without a person watching — see
+  *Answering comment asks* below — but the answer is one message, not a back-and-forth. The thread
+  is a record with one reply hanging under it, by design.
+
+A `rich-media-dashboard` codeblock is a **Dashboard**: a canvas of cells, each an app named
+through the configuration or a paragraph read from the Space, placed by coordinates in the fence
+itself. There is no dashboard variant of the server — a board is a fence, and the one viewer
+draws it.
 
 Also undecided, and written down rather than guessed at: what a non-filesystem **Storage** mount
 owes us; what `oncalltool` obliges an author of a mapped tool to do; and what a consent that lasts

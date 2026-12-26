@@ -9,6 +9,7 @@ import path from "node:path";
 import { Space, SpaceError } from "./space/space.js";
 import { FilesystemStorage } from "./storage/filesystem.js";
 import { createServer } from "./server/tools.js";
+import { createCommentPipeline } from "./server/dispatch.js";
 import { PreviewsOrigin } from "./preview/server.js";
 import { loadConfiguration } from "./config/config.js";
 import { findAppOrigin } from "./mount/origin.js";
@@ -118,8 +119,12 @@ async function main(argv: string[]): Promise<number> {
     },
   });
 
+  // The pipeline that answers comment asks: the board every card writes to, and the launcher the
+  // environment may wake up. Built once here so reconciliation runs exactly once, before serving.
+  const comments = createCommentPipeline(space.root);
   const sessionDeps: ToolDeps = {
     space,
+    comments,
     storage: new FilesystemStorage(space),
     apps: {
       mount: async (language, meta, source) => {
@@ -146,6 +151,10 @@ async function main(argv: string[]): Promise<number> {
   };
   rememberPorts(previews.origins);
   const withdrawAnnouncement = announce(previews.origins);
+
+  // Start-up reconciliation happens before serving: whatever the last life of this process left
+  // asking is dispatched now, capped questions are given up on, and the log has the receipts.
+  await comments.reconcile();
 
   // Sharing wanted means the first copy holds these resources and answers everyone else's conversation with a
   // session of its own; a later copy hands what it was given straight across instead.

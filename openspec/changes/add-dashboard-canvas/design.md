@@ -77,6 +77,7 @@ cells:
 | `cells[].lang` | app cell | A Codeblock Language the configuration may know. |
 | `cells[].app` | no | A candidate's name for that language. Absent means the first. |
 | `cells[].doc` | paragraph cell | A path inside the Space, optionally `#section`. |
+| `cells[].source` | no | An app cell's input: the path of the Document whose text is handed to the app. |
 | `cells[].x`, `y` | yes | Non-negative integers, columns and rows from the canvas's top-left. |
 | `cells[].w`, `h` | yes | Integers of at least one, in columns and rows. |
 
@@ -84,7 +85,11 @@ An unknown key is refused with the key and the cell named, because a layout that
 spelling mistake is a board that is quietly not what its author wrote — the same reasoning as a tool
 refusing a stray argument.
 
-`lang` and `doc` are mutually exclusive and one is required: a cell is one thing.
+`lang` and `doc` are mutually exclusive and one is required: a cell is one thing. `source` belongs
+to an app cell and says what it draws — found while building a real board, where a cell naming the
+isometric app and nothing to draw would have mounted a blank scene. T14 settled that a mounted app is
+told what it was given, and a card hands over its block's own text; a cell's equivalent is a
+Document, so the app is handed that file's text and the fence holds only its name.
 
 ### Coordinates are grid units, and the canvas grows
 
@@ -107,9 +112,20 @@ beside the first.
 
 ### The canvas is read-only as to content, writable as to placement
 
-Dragging lives in Edit Mode's Rich Surface and nowhere else, which is a consequence rather than a
-rule: the Verbatim Surface shows a fence as text and mounts no card over it, and View Mode writes
-nothing at all. A drop marks the Document dirty and stops there. T11's rule holds — nothing is
+Dragging lives in Edit Mode and nowhere else: View Mode writes nothing at all, and the Verbatim
+Surface shows a fence as text, so its coordinates are typed like any fence's.
+
+**A document holding a board has no rich editor.** This was decided on 2026-12-23 while implementing,
+and it is the one place the design met the code rather than the other way round. Entering Edit Mode
+replaces the pane with milkdown's editor, and ProseMirror re-renders the DOM it owns: a canvas
+appended into a fence's `<pre>` is drawn and then removed, which was checked twice, once with the
+draw deferred past the editor's load. Fighting that with a `MutationObserver` would be a canvas
+maintained by an observer against the thing that removes it.
+
+So a document holding a dashboard is shown through the rendered Document in Edit Mode — cells that
+move, Save on the bar — and its prose is changed through the Verbatim Surface. `Shell.arrange(id, to)`
+is the seam a surface calls, so the canvas and anything else that can arrange a cell reach the same
+write path. A drop marks the Document dirty and stops there. T11's rule holds — nothing is
 written until someone says save — and T04's read-check-write refusal and its honest "not recorded"
 apply unchanged to an unwritable Document.
 
@@ -149,10 +165,11 @@ of it.
   the rule rather than discover it.
 - **YAML in a fence invites hand-editing**, which is the point, and also invites the collision
   refusals above. They name the cell, so the repair is local.
-- **Drag depends on a change not yet archived.** `add-editing-surfaces-toggle` owns the Rich and
-  Verbatim Surfaces. Rendering, cells, faults and expand need nothing from it, so the tasks keep
-  those first and the drag last; if that change slips, a board ships that can be read and expanded
-  but not yet arranged.
+- **Coordination, not conflict: `add-editing-surfaces-toggle`.** That change says Edit Mode's rich
+  surface is milkdown's. A document holding a board is the exception, and it is this change's to
+  own: the exception is one sentence in that change's proposal when it is archived, not a second
+  rule. Everything else about the two surfaces is untouched, and the Verbatim Surface behaves the
+  same over a board as over any document.
 
 ## Migration
 

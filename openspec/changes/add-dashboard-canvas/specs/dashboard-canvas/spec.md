@@ -51,6 +51,27 @@ than from text held in the fence.
 - **WHEN** an app cell names a language with several candidates and names none
 - **THEN** the configuration's first candidate for that language is mounted
 
+#### Scenario: Growing a cell from its corner
+
+- **WHEN** a person in Edit Mode pulls a cell's corner further out and lets go
+- **THEN** the fence says the cell's new `w` and `h`, and nothing was written before the hand lifted
+
+#### Scenario: A size that lands on another cell
+
+- **WHEN** a grown cell would cover one of its neighbours
+- **THEN** it returns to the size it had and the canvas names the cell in the way
+
+#### Scenario: A cell saying what it draws
+
+- **WHEN** an app cell names a document in its `source`
+- **THEN** that document's text is what the app is handed, and the fence holds the name and not the
+  words
+
+#### Scenario: A cell saying what to draw with nothing drawing it
+
+- **WHEN** a cell names a `source` without a language
+- **THEN** the fence is refused, naming the cell
+
 #### Scenario: A paragraph cell
 
 - **WHEN** a cell names `notes/architecture.md#boundaries`
@@ -128,19 +149,18 @@ rest of the board drawn.
 
 The canvas SHALL NOT be a way to add, remove, retitle or retype a cell; those are edits to the fence
 and are made in the Document's text. What the canvas SHALL allow is moving and resizing cells, and
-only while the document is in Edit Mode on the Rich Surface. A move or resize SHALL mark the
-Document dirty and SHALL NOT write anything by itself; Save is the person's to press, and a Document
-that cannot be written keeps the arrangement for the session and says plainly that it is not
-recorded.
+only while the document is in Edit Mode. A move or resize SHALL mark the Document dirty and SHALL NOT
+write anything by itself; Save is the person's to press, and a Document that cannot be written keeps
+the arrangement for the session and says plainly that it is not recorded.
 
-#### Scenario: Dragging in view
+#### Scenario: A board in view mode
 
 - **WHEN** a person presses on a cell while the document is not in Edit Mode
-- **THEN** the cell does not move, because nothing could be written
+- **THEN** the cell does not move, and there is nothing to save, because view mode changes nothing
 
-#### Scenario: Dragging in the rich surface of edit mode
+#### Scenario: Arranging in edit mode
 
-- **WHEN** a person drags a cell in Edit Mode on the Rich Surface and then saves
+- **WHEN** a person drags a cell in Edit Mode and then saves
 - **THEN** the fence's coordinates say where it now sits and every other byte of the Document is
   unchanged
 
@@ -149,10 +169,44 @@ recorded.
 - **WHEN** a document is being edited through the Verbatim Surface
 - **THEN** the fence is text and its coordinates are changed by typing, as any fence's are
 
+#### Scenario: A drop onto another cell
+
+- **WHEN** a release would place a cell over one already there
+- **THEN** the cell returns to where it was, the canvas names both cells, and the Document is no
+  more changed than before
+
 #### Scenario: An unwritable document
 
 - **WHEN** a cell is moved in a Document that cannot be written
 - **THEN** the board holds the new arrangement, says it is not recorded, and writes nothing
+
+#### Scenario: Taking a move back
+
+- **WHEN** a person undoes after moving a cell
+- **THEN** the board is drawn where it was and the Document is no more changed than before
+
+### Requirement: A document holding a board is edited on the canvas
+
+A Document that holds a `rich-media-dashboard` fence SHALL be shown through the rendered Document
+while in Edit Mode, with its canvas movable and Save available, rather than through a rich text
+editor: the editor owns its own DOM and takes a canvas out of it. The Document's prose SHALL still be
+changeable, through the surface that shows the Document's own text.
+
+#### Scenario: Entering edit mode on a board
+
+- **WHEN** Edit Mode is entered on a Document holding a dashboard
+- **THEN** the board is on screen and can be moved, and Save is available
+
+#### Scenario: Leaving edit mode
+
+- **WHEN** Edit Mode is left
+- **THEN** the board is drawn read-only, and no arrangement survives that was not saved
+
+#### Scenario: Changing the prose of a board
+
+- **WHEN** a person wants to change the words around a board
+- **THEN** they do so through the surface showing the Document's own text, where the fence is text
+  like any other
 
 ### Requirement: A drop snaps to the grid and refuses a collision
 
@@ -170,6 +224,20 @@ the Rich Surface SHALL take a move or resize back.
 
 - **WHEN** a release would place a cell over one already there
 - **THEN** the cell returns to its origin and the canvas names both cells
+
+#### Scenario: A press over a mounted app
+
+- **WHEN** a person presses on the body of a cell showing a mounted app, in Edit Mode
+- **THEN** the cell is picked up, and the browser starts no drag of its own
+
+#### Scenario: Saying where a cell is aiming, before the hand is lifted
+
+- **WHEN** a cell is being dragged and the place under it is already taken
+- **THEN** a dotted outline marks the place being aimed at and is drawn as taken, before any release
+  and without waiting for the refusal that follows one
+
+- **WHEN** the place being aimed at is free
+- **THEN** the same outline is drawn as free, and it is gone when the hand is lifted
 
 #### Scenario: Undoing a move
 

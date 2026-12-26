@@ -132,13 +132,52 @@ frame it is itself in. A **Nested Host** owes the apps it frames what a **Host**
 them, and declares the origins they may come from.
 _Avoid_: guest, sub-host, inner host
 
-## Variants
+## Rich Media
 
 **Rich Media**
-This application, under either of its two variants.
-_Avoid_: the mcp-app, the server
+This application. There is one of it: one server, one **UI resource**, one tool surface.
+_Avoid_: the mcp-app, the server, the dashboard variant
+
+## Boards
 
 **Dashboard**
-The variant whose document is a `rich-media-dashboard` codeblock listing embedded
-**Codeblock Apps** and where each of them sits.
-_Avoid_: canvas view, board, panel
+A **Codeblock** whose language is `rich-media-dashboard`, holding the layout of a **Canvas**:
+the **Cells** that sit on it and where each of them is. The fence is the whole record of the
+layout — nothing is held beside it.
+_Avoid_: the dashboard variant, canvas view, panel
+
+**Canvas**
+What a **Dashboard** fence draws: a grid of **Cells**, each placed by the coordinates the fence
+gives it. Read-only as to content, and writable as to placement while a document is in Edit
+Mode. A Document holding one has no rich editor, because the editor owns its own DOM and takes a
+canvas out of it.
+_Avoid_: board view, dashboard mode
+
+**Cell**
+One thing on a **Canvas**: either a **Codeblock App** named by a Codeblock Language and a
+candidate, or a paragraph read from a Document in the **Space**. A cell is never both, and is
+never added, removed or retyped from the canvas.
+_Avoid_: panel, tile, widget
+
+**Cell Address**
+Where a **Cell** sits, as `<document>#cell:<id>`. It is what a host mounts, consents for,
+reports a fault against, and carries as an event's `codeblock` — a cell is a **Codeblock** as
+far as the host is concerned.
+_Avoid_: cell id alone, slot
+
+## Answering questions
+
+**Dispatch**
+The server giving a waiting comment ask a worker at the moment the ask is recorded: the ask stays
+on the **Space**'s board either way, and a detached answering run leaves carrying its **Framed
+task**. Off by default; what wakes it, where it runs, and how many times it may try are
+environment decisions, never card decisions. It is not a **trigger**, receives nothing, and
+polls nothing — the board itself is the queue.
+_Avoid_: trigger, webhook receiver, poller, watcher
+
+**Framed task**
+The capped, quoted-data brief a **Dispatch** hands its run: one thread's id, its document and
+anchor, the question carried between quote markers, and the scope that names `reply_comment` as
+the only write available. Nothing of another thread rides along, and saving a document is not
+part of it.
+_Avoid_: prompt dump, raw paste, system prompt

@@ -13,6 +13,7 @@
  * belongs to the poller; this side only records.
  */
 
+import { randomUUID } from "node:crypto";
 import { link, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, normalize } from "node:path";
 import { z } from "zod";
@@ -35,6 +36,14 @@ export interface EditorLock {
 }
 
 /** Where a document keeps its swap file: beside it, hidden, vim's own shape. */
+/** How many times a claim may meet a file where it wants to put its temp file before giving up. */
+const CLAIM_ATTEMPTS = 3;
+
+/** A temp name no two attempts can share: who is writing, when, and a part only this writer has. */
+function claimName(file: string): string {
+  return `${file}.${process.pid}.${Date.now()}.${randomUUID()}.claim`;
+}
+
 export function swapFileFor(documentPath: string): string {
   const dir = dirname(documentPath);
   const base = documentPath.slice(dir.length + 1);
@@ -110,8 +119,13 @@ export class LockStore {
           taken: false,
           held: existing,
           message:
+            // The way out is said, not left to be guessed. A View that is closed — a tab shut, a
+            // page reloaded, a preview process killed — cannot end the edit it was holding, and a
+            // holder that is gone will never end it. Meeting this message with no exit named meant
+            // pressing Edit and watching the bar flash red, over and over, with no indication that
+            // anything other than bad luck was wrong.
             `"${relativePath}" is being edited by ${existing.holder} since ${existing.createdAt}. ` +
-            `Their edit stands until it ends.`,
+            `Their edit stands until it ends; \`end_edit\` with \`force\` breaks a mark whose holder is gone.`,
         };
       }
       const lock: EditorLock = {
@@ -124,8 +138,26 @@ export class LockStore {
       const file = this.fileFor(target);
       // Written through a temp name and renamed, so a reader never sees half a record; the temp
       // name carries the exclusivity the whole operation needs.
-      const claiming = `${file}.${process.pid}.${Date.now()}.claim`;
-      await writeFile(claiming, `${JSON.stringify(lock, null, 2)}\n`, { flag: "wx" });
+      //
+      // Pid and millisecond are not enough to make that name unique, and it was learned the hard
+      // way: two presses at Edit — one View asking while another is still in flight — landed in
+      // the same millisecond, took the *same* temp name, and the loser threw EEXIST raw out of a
+      // tool call. The person pressing Edit saw `EEXIST: file already exists, open …swp.95593.
+      // 1798087706640.claim` where an answer about their edit belonged, could not get into edit
+      // mode, and reasonably concluded the pencil was broken. A random part per attempt means no
+      // two attempts can ever want the same file, and a claim still meeting one retries under a
+      // fresh name rather than refusing: what it met was another attempt of its own. If the swap
+      // itself turns up underneath, `link` below says so plainly and names whoever got there first.
+      let claiming = claimName(file);
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await writeFile(claiming, `${JSON.stringify(lock, null, 2)}\n`, { flag: "wx" });
+          break;
+        } catch (fault) {
+          if ((fault as NodeJS.ErrnoException).code !== "EEXIST" || CLAIM_ATTEMPTS <= attempt) throw fault;
+          claiming = claimName(file);
+        }
+      }
       try {
         await link(claiming, file); // fails when the swap appeared between read and write
       } catch (fault) {

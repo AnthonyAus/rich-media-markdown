@@ -17,6 +17,14 @@
       /* Full screen is a state, not a moment: the control says which way it goes. */
       [data-mode="fullscreen"] { font-weight: 600; }
       :root { color-scheme: light dark; }
+      /* A View is framed by someone else's page, and a document that declares no surface is a
+         transparent one: whatever the host painted behind it becomes this document's background
+         while the marks keep the browser's own defaults. That is how a strip of `currentColor`
+         icons came up black on black in a dark host — every stroke exactly where it should be and
+         not one of them visible. `Canvas` and `CanvasText` are a pair the operating system keeps
+         readable in both directions, so naming them here means the View carries its own
+         legibility, follows whoever's machine it is on, and a host can still say otherwise. */
+      html { background: Canvas; color: CanvasText; }
       body { margin: 0; font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; }
       #app { display: flex; flex-direction: column; height: 100vh; }
       /* The bar is pinned. It holds the ways out of a document and the palette for writing one,
@@ -25,6 +33,12 @@
       .command-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center;
                      padding: .4rem .6rem;
                      border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+                     /* Pinned, and so it needs somewhere to stand: without a surface of its own the
+                        document scrolls straight through it and the icons end up drawn over the
+                        first line of prose, which reads as a broken page rather than a scrolled
+                        one. `Canvas` is the surface the View already declared for itself, so the
+                        bar stands on the same ground as the page under it. */
+                     background: Canvas;
                      position: sticky; top: 0; z-index: 4; flex-shrink: 0; }
       /* A control is a mark with a name on it, not a word: the bar is a strip of icons and the
          words live in the tooltip and the accessible name. Sizing is on the icon rather than the

@@ -98,6 +98,27 @@ describe("cards in a document", () => {
     expect(shell.cards2[0]?.state).toBe("source");
   });
 
+  it("gives every card's slot back when the pane is put under something else", async () => {
+    // A card holds a preview slot while its grant lives, and the slot comes back only on teardown.
+    // Replacing the pane without tearing down spent a slot per card with no frame left to release
+    // it: the diagrams drew in View, and pressing Edit answered with "N cards are already mounted"
+    // — the count being the ghost of the scene it had just replaced.
+    const { shell, observer, torn } = make({ mount: async () => undefined });
+    await shell.start();
+    await shell.open("index.md");
+    observer.intersect(shell.cards2[0]!.element);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(torn, "nothing given up while it stands on screen").toEqual([]);
+
+    shell.setMode("edit");
+    await new Promise((r) => setTimeout(r, 5));
+    expect(torn.length).toBeGreaterThan(0);
+
+    shell.setMode("view");
+    await new Promise((r) => setTimeout(r, 5));
+    expect(torn, "one release per card, not one per crossing of the pane").toHaveLength(torn.length);
+  });
+
   it("asks consent once per server, not once per card", async () => {
     const { shell, observer, asked } = make();
     await shell.start();
