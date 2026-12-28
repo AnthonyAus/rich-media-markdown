@@ -28,14 +28,14 @@ export interface SavingDeps {
 
 export function registerSaving(server: McpServer, deps: SavingDeps): void {
   server.registerTool(
-    "save_document",
+    "_save_document",
     {
       title: "Save a document",
       description:
         "Write a document the person has edited. Refuses when the file has changed since it was " +
         "read, and says so rather than overwriting it.",
       inputSchema: accepts(
-        "save_document",
+        "_save_document",
         {
           path: z.string().describe("Path relative to the Space root"),
           text: z.string().describe("The document as it should be written"),

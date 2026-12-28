@@ -54,7 +54,7 @@ list_documents {"directory": "decisions"}
 checked against what was shown rather than against the disk:
 
 \`\`\`
-save_document {"path": "notes/index.md", "text": "# Title\\n...", "size": 512, "mtimeMs": 1734000000000}
+_save_document {"path": "notes/index.md", "text": "# Title\\n...", "size": 512, "mtimeMs": 1734000000000}
 \`\`\`
 
 **Answer a question asked from highlighted words:**
@@ -79,37 +79,43 @@ and not necessarily the working directory, so find it before searching anything:
 Search inside that directory and nowhere above it. Grepping the repository around a Space finds
 files that are not in it — which reads as though the document does not exist.
 
-\`save_document\` is the only way anything is written, and it refuses when the file has changed since
+\`_save_document\` is the only way anything is written, and it refuses when the file has changed since
 it was read rather than overwriting it. It is a person's save, not a chat host's: it writes what the
 document was edited *into*, and nothing else.
 
 ## The tools
 
 Every one of these takes only what is named here; anything else sent to it is refused by name.
+A name that begins with an underscore belongs to the View's own machinery — saving, edit records, the card's
+comment traffic, mounting — called by name from inside a frame rather than chosen from a menu;
+it stays callable, and it is simply not something a person picks.
 
-- \`list_documents\` — takes \`directory\` (optional). A directory's entries, directories first;
-  \`.\` is the Space root, and the result names the root it listed.
-- \`read_document\` — takes \`path\`. One document's text, size and mtime, byte for byte.
+- \`list_documents\` — takes \`directory\`, which defaults to \`.\`, the Space root. A directory's
+  entries, directories first; the result names the root it listed. Called with nothing at all, it
+  lists the root: a host's app picker can run it as drawn.
+- \`read_document\` — takes \`path\`; blank reads the Space's front page, \`index.md\` where there
+  is one and otherwise the first document the root lists, named in the answer. One document's text,
+  size and mtime, byte for byte.
 - \`describe\` — takes \`path\`. A title and a brief description of one document, derived
   from what it already says — front matter, first heading, opening prose — answering
   \`{ title, summary }\`. Hosts name cards by this when they show several at once; the
   convention is plain so any MCP app can answer it the same way. Mounts nothing itself.
 - \`resolve_reference\` — takes \`reference\`, and optionally \`from\`. A relative markdown
   reference; a directory selects \`index.md\`.
-- \`save_document\` — takes \`path\`, \`text\`, \`size\`, \`mtimeMs\`. The only way anything is
+- \`_save_document\` — takes \`path\`, \`text\`, \`size\`, \`mtimeMs\`. The only way anything is
   written, and it refuses when the file changed since it was read rather than overwriting it.
-- \`begin_edit\` / \`end_edit\` — take \`path\`, optional \`holder\`; \`end_edit\` also takes
+- \`_begin_edit\` / \`_end_edit\` — take \`path\`, optional \`holder\`; \`_end_edit\` also takes
   optional \`force\`. An edit is marked beside the document while someone works on it.
-- \`edit_status\` — takes \`path\`. Whether it is under edit, and whether it has moved since.
-- \`note_edit\` — takes \`path\` and \`text\`. Leaves word in the edit record for someone watching.
+- \`_edit_status\` — takes \`path\`. Whether it is under edit, and whether it has moved since.
+- \`_note_edit\` — takes \`path\` and \`text\`. Leaves word in the edit record for someone watching.
 - \`pending_offers\` / \`take_offers\` — optional \`document\` and \`ids\` respectively. Concepts
   asked for from highlighted words, waiting beside the documents.
-- \`offer_concept\` — takes \`document\`, \`anchor\`, optional \`body\` and \`prompt\`.
-- \`pending_comments\` / \`comment_replies\` / \`reply_comment\` / \`drop_comment\` — questions
+- \`_offer_concept\` — takes \`document\`, \`anchor\`, optional \`body\` and \`prompt\`.
+- \`pending_comments\` / \`_comment_replies\` / \`reply_comment\` / \`_drop_comment\` — questions
   asked from highlighted words: \`document\` optional on listings, \`id\` or \`ids\` and the answer
   where an answer is given.
-- \`send_comment\` — takes \`document\`, \`anchor\`, optional \`body\`.
-- \`mount_codeblock_app\` — takes \`language\` and optional \`meta\`; \`unmount_codeblock_app\`
+- \`_send_comment\` — takes \`document\`, \`anchor\`, optional \`body\`.
+- \`_mount_codeblock_app\` — takes \`language\` and optional \`meta\`; \`_unmount_codeblock_app\`
   takes \`grant\`. Only the CLI registers these two; a host that mounts nothing does not see them.
 
 ## Reading the configuration
@@ -224,11 +230,11 @@ them, safe to delete. Nothing about an offer runs itself and nothing is sent int
 taking is how an offer stops waiting. An offer waiting is a request for the work it names.
 
 While someone is editing, their edit is marked by a vim-style swap file beside the document
-(\.name.md.swp). \`edit_status\` says whether a document is under edit and whether it has moved
+(\.name.md.swp). \`_edit_status\` says whether a document is under edit and whether it has moved
 since the editor opened it. When you act on an offer whose document **is being edited**, do not
-race the editor: make your change, then \`note_edit\` to leave word in the edit record — the
+race the editor: make your change, then \`_note_edit\` to leave word in the edit record — the
 editor is watching that record and will offer its person a reload. A document nobody is editing
-takes your change directly, as ever; \`note_edit\` refuses there, because a note no one is
+takes your change directly, as ever; \`_note_edit\` refuses there, because a note no one is
 reading serves no one.
 
 A **comment** is a question asked from highlighted words: \`pending_comments\` lists the ones

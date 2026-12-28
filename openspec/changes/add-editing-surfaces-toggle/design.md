@@ -94,7 +94,7 @@ replaying transactions the other surface never saw.
 
 No `.card` wrapper is built while the verbatim surface shows, so the mounter sees nothing to mount.
 Returning to the rich surface rebuilds them through the existing render-and-mount path, with lazy
-mounting on scroll as it works today. Crossing does not add an `unmount_codeblock_app` call and does
+mounting on scroll as it works today. Crossing does not add an `_unmount_codeblock_app` call and does
 not double up a grant: a frame's grant belongs to the document and the mount, not to the surface
 showing it.
 

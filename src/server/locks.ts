@@ -8,7 +8,7 @@
  * the words until they leave.
  *
  * The file is also the channel back. An agent working a queued offer over a document under edit
- * does not race the editor; it adds a note with `note_edit`, which updates the swap file, and
+ * does not race the editor; it adds a note with `_note_edit`, which updates the swap file, and
  * the editor — which watches nothing else about the disk — is told to offer a reload. Detection
  * belongs to the poller; this side only records.
  */
@@ -125,7 +125,7 @@ export class LockStore {
             // pressing Edit and watching the bar flash red, over and over, with no indication that
             // anything other than bad luck was wrong.
             `"${relativePath}" is being edited by ${existing.holder} since ${existing.createdAt}. ` +
-            `Their edit stands until it ends; \`end_edit\` with \`force\` breaks a mark whose holder is gone.`,
+            `Their edit stands until it ends; \`_end_edit\` with \`force\` breaks a mark whose holder is gone.`,
         };
       }
       const lock: EditorLock = {
@@ -269,14 +269,14 @@ export class LockStore {
 
 export function registerLocks(server: McpServer, locks: LockStore): void {
   server.registerTool(
-    "begin_edit",
+    "_begin_edit",
     {
       title: "Begin an edit",
       description:
         "Mark a document as being edited by placing its vim-style swap file beside it. Refused " +
-        "while another edit holds it. Leaving the edit must be answered by end_edit.",
+        "while another edit holds it. Leaving the edit must be answered by _end_edit.",
       inputSchema: accepts(
-        "begin_edit",
+        "_begin_edit",
         {
           path: z.string().describe("The document to edit, relative to the Space"),
           holder: z.string().optional().default("an editor").describe("Who is editing"),
@@ -294,7 +294,7 @@ export function registerLocks(server: McpServer, locks: LockStore): void {
       }
       return {
         content: [
-          { type: "text", text: `"${path}" is being edited by ${result.lock.holder}. End it with end_edit.` },
+          { type: "text", text: `"${path}" is being edited by ${result.lock.holder}. End it with _end_edit.` },
         ],
         structuredContent: { taken: true, lock: result.lock },
       };
@@ -302,14 +302,14 @@ export function registerLocks(server: McpServer, locks: LockStore): void {
   );
 
   server.registerTool(
-    "end_edit",
+    "_end_edit",
     {
       title: "End an edit",
       description:
         "Remove the swap file and release the document. Passing force breaks a record left behind " +
         "by an editor that never came back.",
       inputSchema: accepts(
-        "end_edit",
+        "_end_edit",
         {
           path: z.string().describe("The document being edited, relative to the Space"),
           holder: z.string().optional().default("an editor").describe("Who is ending their edit"),
@@ -328,7 +328,7 @@ export function registerLocks(server: McpServer, locks: LockStore): void {
   );
 
   server.registerTool(
-    "note_edit",
+    "_note_edit",
     {
       title: "Note an edit",
       description:
@@ -336,7 +336,7 @@ export function registerLocks(server: McpServer, locks: LockStore): void {
         "that work touched their document without racing them. Fails when nobody is editing, " +
         "because then the change belongs in the document itself.",
       inputSchema: accepts(
-        "note_edit",
+        "_note_edit",
         {
           path: z.string().describe("The document under edit, relative to the Space"),
           text: z.string().describe("What happened and what it means for the edit"),
@@ -358,14 +358,14 @@ export function registerLocks(server: McpServer, locks: LockStore): void {
   );
 
   server.registerTool(
-    "edit_status",
+    "_edit_status",
     {
       title: "Edit status",
       description:
         "Whether a document is under edit, who holds it, what the record says, and whether the " +
         "document has moved underneath. Pollable; answers, never changes anything.",
       inputSchema: accepts(
-        "edit_status",
+        "_edit_status",
         {
           path: z.string().describe("The document to ask about, relative to the Space"),
         },

@@ -48,7 +48,7 @@ server.stderr.on("data", (chunk) => process.stderr.write(`[server] ${chunk}`));
 /** End this host's own edit, forcibly: whatever holds the mark by now has no one behind it. */
 const endOwnEdit = async () => {
   try {
-    await ask("tools/call", { name: "end_edit", arguments: { path: DOCUMENT, force: true } });
+    await ask("tools/call", { name: "_end_edit", arguments: { path: DOCUMENT, force: true } });
   } catch {
     // Nothing to break, or the server is already gone; either way there is nothing to say.
   }
@@ -136,7 +136,7 @@ const page = (document) => `<!doctype html>
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: -1, method: "tools/call",
-          params: { name: "end_edit", arguments: { path: DOCUMENT, force: true } } }),
+          params: { name: "_end_edit", arguments: { path: DOCUMENT, force: true } } }),
       }).catch(() => undefined);
       send({ jsonrpc: "2.0", id: said.id, result: {
         hostCapabilities: {},

@@ -91,21 +91,35 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
   registerSkill(server);
   registerSkills(server);
 
+  // Both document tools carry a default for every argument they take, and that is for one caller
+  // above all: a host's app picker. A picker draws a field per argument and offers to run the tool;
+  // an argument with no default is a field nobody can leave blank, so a person who wants to see what
+  // a Space holds has to know its layout before they can ask. With defaults both tools run from a
+  // picker with no arguments at all — `list_documents` lists the root, `read_document` opens the
+  // front page — which is how task-breakdown-tracker's render tool answers a bare nomination against
+  // its registered root rather than refusing it.
   server.registerTool(
     "list_documents",
     {
       title: "List documents",
       description:
         "List the documents of a directory in the Space. Directories come first. " +
-        "A directory named '.' is the Space root.",
+        "A directory named '.' is the Space root, which is what is listed when none is given.",
       inputSchema: accepts(
         "list_documents",
-        { directory: z.string().optional().describe("Directory relative to the Space root") },
+        {
+          directory: z
+            .string()
+            .optional()
+            .default(".")
+            .describe("Directory relative to the Space root; '.' is the root itself"),
+        },
       ),
       _meta: uiMeta(),
     },
     async ({ directory }) => {
-      const entries = await storage.list(directory ?? ".");
+      const here = directory ?? ".";
+      const entries = await storage.list(here);
       const lines = entries.map(
         (entry) => `${entry.isDirectory ? "[dir] " : entry.isDocument ? "[doc] " : "[   ] "}${entry.name}`,
       );
@@ -115,7 +129,7 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
       // than go looking through the repository that serves it.
       return {
         content: [{ type: "text", text: lines.join("\n") || "(empty)" }],
-        structuredContent: { spaceRoot: space.root, directory: directory ?? "." },
+        structuredContent: { spaceRoot: space.root, directory: here },
       };
     },
   );
@@ -124,19 +138,61 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
     "read_document",
     {
       title: "Read a document",
-      description: "Read one document from the Space, byte for byte as it is stored.",
+      description:
+        "Read one document from the Space, byte for byte as it is stored. With no path given, the " +
+        "Space's own front page is read: index.md where there is one, else the first document the " +
+        "root lists.",
       inputSchema: accepts(
         "read_document",
-        { path: z.string().describe("Path relative to the Space root") },
+        {
+          path: z
+            .string()
+            .optional()
+            .default("")
+            .describe("Path relative to the Space root; blank reads the Space's front page"),
+        },
       ),
       _meta: uiMeta(),
     },
     async ({ path }) => {
-      const read = await storage.read(path);
+      // A blank path is not an error and not a guess either: it is answered with the one document a
+      // Space introduces itself by, and the answer says which document was chosen so nothing about
+      // the substitution is invisible. `structuredContent.path` carries the document actually read,
+      // which is also what a card opened from a picker with no arguments of its own needs.
+      const asked = (path ?? "").trim();
+      if (asked.length > 0) {
+        const read = await storage.read(asked);
+        return {
+          content: [{ type: "text", text: read.text }],
+          structuredContent: {
+            path: asked,
+            defaulted: false,
+            size: read.fingerprint.size,
+            mtimeMs: read.fingerprint.mtimeMs,
+          },
+        };
+      }
+      const frontPage = await frontDocument(storage);
+      if (frontPage === undefined) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                `No path was given and the Space rooted at ${space.root} holds no document to read. ` +
+                "Name one, or list the root with list_documents to see what is there.",
+            },
+          ],
+          isError: true,
+          structuredContent: { path: "", defaulted: true, spaceRoot: space.root },
+        };
+      }
+      const read = await storage.read(frontPage);
       return {
         content: [{ type: "text", text: read.text }],
         structuredContent: {
-          path,
+          path: frontPage,
+          defaulted: true,
           size: read.fingerprint.size,
           mtimeMs: read.fingerprint.mtimeMs,
         },
@@ -203,6 +259,30 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
 }
 
 /**
+ * The document a Space introduces itself by, when no path is named.
+ *
+ * `index.md` at the root first, because that is the front door the Space's own conventions name.
+ * Otherwise the first document the root listing puts up — directories skipped, since they are places
+ * rather than documents, and everything after them is already in name order. Nothing is invented
+ * here: this reads the same listing `list_documents` shows for the root, so the two agree by
+ * construction, and a Space holding nothing answers `undefined` rather than reaching for a file that
+ * is not there.
+ */
+async function frontDocument(storage: Storage): Promise<string | undefined> {
+  let entries;
+  try {
+    entries = await storage.list(".");
+  } catch {
+    // A root that cannot be listed holds nothing readable as far as this question is concerned;
+    // the caller says so plainly rather than passing the failure through twice.
+    return undefined;
+  }
+  const named = entries.find((entry) => entry.isDocument && entry.name === "index.md");
+  if (named !== undefined) return named.name;
+  return entries.find((entry) => entry.isDocument)?.name;
+}
+
+/**
  * Mounting a codeblock's app.
  *
  * These exist because the frame lives in the harness and the bytes live on someone else's
@@ -215,7 +295,7 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
  */
 function registerAppTools(server: McpServer, apps: AppMounts): void {
   server.registerTool(
-    "mount_codeblock_app",
+    "_mount_codeblock_app",
     {
       title: "Mount a codeblock app",
       description:
@@ -223,7 +303,7 @@ function registerAppTools(server: McpServer, apps: AppMounts): void {
         "frame should load. The app's bytes come from the server that serves it; the policy is " +
         "set here, on the response.",
       inputSchema: accepts(
-        "mount_codeblock_app",
+        "_mount_codeblock_app",
         {
           language: z.string().describe("The codeblock's language"),
           meta: z
@@ -281,15 +361,15 @@ function registerAppTools(server: McpServer, apps: AppMounts): void {
   );
 
   server.registerTool(
-    "unmount_codeblock_app",
+    "_unmount_codeblock_app",
     {
       title: "Release a mounted app",
       description:
         "Revoke a grant so nothing it served resolves afterwards. Call it when a card goes away; " +
         "a grant must not outlive the card that holds it.",
       inputSchema: accepts(
-        "unmount_codeblock_app",
-        { grant: z.string().describe("The grant mount_codeblock_app returned") },
+        "_unmount_codeblock_app",
+        { grant: z.string().describe("The grant _mount_codeblock_app returned") },
       ),
       _meta: uiMeta(),
       annotations: { readOnlyHint: false, idempotentHint: true },

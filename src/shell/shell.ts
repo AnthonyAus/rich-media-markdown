@@ -1486,9 +1486,18 @@ export class Shell {
     else this.showEmptySpace();
   }
 
+  /**
+   * The document a mounted card opens when nothing named one, which answers the same question the
+   * server's `read_document` answers with a blank path: `index.md` where the root holds one, else
+   * the first Document its listing puts up. One question, one answer — a card that opened somewhere
+   * other than the document a bare read returned would be two rules for the same ask, and the
+   * difference would show as a card that does not match what it was called for.
+   */
   private async firstDocument(): Promise<string | undefined> {
     const entries = await this.deps.list(".");
-    return entries.find((entry) => entry.isDocument)?.relativePath;
+    const held = entries.filter((entry) => entry.isDocument);
+    const frontPage = held.find((entry) => entry.name === "index.md");
+    return (frontPage ?? held[0])?.relativePath;
   }
 
   async renderTree(directory: string): Promise<void> {

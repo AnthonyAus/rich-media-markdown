@@ -2,11 +2,11 @@
 
 ## 1. Four dependencies the shell offered and nobody took up
 
-- [x] 1.1 Supply a mount that calls `mount_codeblock_app` with the block's language and info string,
+- [x] 1.1 Supply a mount that calls `_mount_codeblock_app` with the block's language and info string,
   frames the returned URL inside the card, and keeps the grant beside that card. Done when a mapped
   fence produces an `iframe` inside `.card` whose `src` is the URL the server returned.
 - [x] 1.2 Supply the teardown that spends the grant when the card goes away, naming only grants this
-  View issued. Done when unmounting sends `unmount_codeblock_app` once per card, and nothing at all for
+  View issued. Done when unmounting sends `_unmount_codeblock_app` once per card, and nothing at all for
   a card that never mounted.
 - [x] 1.3 Supply an answer about consent, asked of the person rather than defaulted. Done when the first
   block from a server raises a question in the document and the second does not.
@@ -248,7 +248,7 @@ not the person's diagram: the app picks its source from a query parameter and fa
 beside it, so it asked our origin for `/examples/system.d23d`, got a forty-four-character refusal back, and handed
 that to d2. Measured: that answer is exactly 34 characters, which is where the parser stopped.
 
-- [x] 15.1 `mount_codeblock_app` takes an optional `source`: the block's own lines. The View sends what the card
+- [x] 15.1 `_mount_codeblock_app` takes an optional `source`: the block's own lines. The View sends what the card
       holds, so an app drawing what it is handed has something to draw rather than a fallback of its own.
 - [x] 15.2 Served at the name such apps already look for — `/current.d23d`, also answering `/doc.d23d` — scoped to
       the grant holding that listener. The frame is addressed as `<origin>/w/<grant>?doc=current.d23d`, which is

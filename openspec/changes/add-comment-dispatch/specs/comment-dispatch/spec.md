@@ -10,7 +10,7 @@ allowed to run live.
 
 ### Requirement: Recording a question starts a dispatch when enabled
 
-WHEN `send_comment` records an ask successfully AND the auto-answer mode is `live`, the server
+WHEN `_send_comment` records an ask successfully AND the auto-answer mode is `live`, the server
 SHALL enqueue a detached answering run for that ask. WHEN the mode is `off` or `dry-run`, the
 server SHALL NOT spawn a run. The mode SHALL be read from `MARKDOWN_MCP_AUTO_ANSWER`; absent or
 unrecognised SHALL mean `off`, logged once at start. Recording an ask SHALL succeed identically in
@@ -29,7 +29,7 @@ every mode.
 #### Scenario: The write path survives the dispatcher
 
 - **WHEN** spawning fails while recording an ask
-- **THEN** `send_comment` still returns success and the ask is on the board
+- **THEN** `_send_comment` still returns success and the ask is on the board
 
 ### Requirement: The framed task carries one thread and its scope
 

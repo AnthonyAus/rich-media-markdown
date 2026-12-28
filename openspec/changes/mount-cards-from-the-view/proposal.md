@@ -15,7 +15,7 @@ be noticed coming into view, and is never noticed as anything but source.
 
 Proved rather than inferred: driving the built viewer in Chrome against a real Space, both fences were
 turned into cards, the `d2` one reported "1 candidate", it sat on screen inside a 900px viewport with
-`IntersectionObserver` available, `mount_codeblock_app` returned a URL immediately when called by hand
+`IntersectionObserver` available, `_mount_codeblock_app` returned a URL immediately when called by hand
 — and the tool was never called once.
 
 The same blindness reached the consent question. A shell with no `consent` dependency answers *no* for
@@ -24,8 +24,8 @@ never have run, however many times they opened the document.
 
 ## What Changes
 
-- The View supplies the four things a card needs to reach an app: a call to `mount_codeblock_app`,
-  framing of whatever comes back, a call to `unmount_codeblock_app` naming the grant it was issued,
+- The View supplies the four things a card needs to reach an app: a call to `_mount_codeblock_app`,
+  framing of whatever comes back, a call to `_unmount_codeblock_app` naming the grant it was issued,
   and an answer about whether a given server may run.
 - Consent is asked in the document, in words beside the block the person wanted to see, once per server
   for the life of the View. Not a modal dialog: this frame's size is chosen by a host, and a modal

@@ -170,7 +170,7 @@ Configuration is read once, at start. Stop the server and let it come back — a
 one alive in the background answers with the old configuration until it is killed — then ask
 for the mount yourself:
 
-    mount_codeblock_app {"language": "mermaid"}
+    _mount_codeblock_app {"language": "mermaid"}
 
 A URL on this server's previews origin coming back means every link held: the Space mapping
 resolved, the server reached, the app's bytes fetched, the policy set. A refusal names the

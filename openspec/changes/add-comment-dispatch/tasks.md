@@ -42,7 +42,7 @@ group 3 makes live real; group 4 is the crash story; group 5 is the promise made
 - [x] 3.2 Serialise: one run in flight per Space, later asks queued oldest-first. Done when three
   asks recorded during an in-flight dispatch spawn one at a time, in arrival order.
 - [x] 3.3 Notify from the write path without slowing or failing it: a successful `ask()` hands its id
-  to the dispatcher through an injected seam; a throwing dispatcher never changes `send_comment`'s
+  to the dispatcher through an injected seam; a throwing dispatcher never changes `_send_comment`'s
   answer. Done when a stubbed dispatcher that throws still yields a recorded ask and a normal tool
   result.
 

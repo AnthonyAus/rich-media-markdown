@@ -73,7 +73,7 @@ const MAPPING = {
 describe("mounting through a tool", () => {
   it("serves an app from our origin and hands back a URL to put in a frame", async () => {
     const host = start(MAPPING);
-    const reply = (await host.call("mount_codeblock_app", { language: "d2" })) as {
+    const reply = (await host.call("_mount_codeblock_app", { language: "d2" })) as {
       result?: { structuredContent?: { url?: string; grant?: string; policy?: string }; isError?: boolean };
     };
     const content = reply.result?.structuredContent;
@@ -89,19 +89,19 @@ describe("mounting through a tool", () => {
 
   it("revokes a grant so nothing it served resolves afterwards", async () => {
     const host = start(MAPPING);
-    const mounted = (await host.call("mount_codeblock_app", { language: "d2" })) as {
+    const mounted = (await host.call("_mount_codeblock_app", { language: "d2" })) as {
       result?: { structuredContent?: { url?: string; grant?: string } };
     };
     const { url, grant } = mounted.result!.structuredContent!;
     expect((await fetch(url!)).status).toBe(200);
 
-    await host.call("unmount_codeblock_app", { grant });
+    await host.call("_unmount_codeblock_app", { grant });
     expect((await fetch(url!)).status).toBe(404);
   }, 30000);
 
   it("says what to do when nothing is mapped", async () => {
     const host = start(null);
-    const reply = (await host.call("mount_codeblock_app", { language: "d2" })) as {
+    const reply = (await host.call("_mount_codeblock_app", { language: "d2" })) as {
       result?: { isError?: boolean; content?: { text?: string }[] };
     };
     expect(reply.result?.isError).toBe(true);
@@ -110,7 +110,7 @@ describe("mounting through a tool", () => {
 
   it("refuses a block naming an app that is not there, rather than mounting another", async () => {
     const host = start(MAPPING);
-    const reply = (await host.call("mount_codeblock_app", {
+    const reply = (await host.call("_mount_codeblock_app", {
       language: "d2",
       meta: "app=something-else",
     })) as { result?: { isError?: boolean; content?: { text?: string }[] } };

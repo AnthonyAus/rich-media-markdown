@@ -129,11 +129,11 @@ describe("the guidance cannot drift from the code", () => {
   });
 
   it("names every tool it serves, so nothing is undiscoverable", () => {
-    // A skill that omits a tool sends someone to look for one that is not there. `save_document`
+    // A skill that omits a tool sends someone to look for one that is not there. `_save_document`
     // was left out when the server could not write; it can.
     for (const name of [
       "list_documents", "read_document", "describe", "resolve_reference",
-      "mount_codeblock_app", "unmount_codeblock_app", "save_document",
+      "_mount_codeblock_app", "_unmount_codeblock_app", "_save_document",
     ]) {
       expect(SKILL_BODY).toContain(name);
     }
@@ -213,7 +213,7 @@ describe("the mapping depth arrives with the server", () => {
     expect(text).toContain("allowUnsafeEval");
     // A URI is found rather than guessed, and success is proven by a call.
     expect(text).toContain("freehand mcp tools");
-    expect(text).toContain("mount_codeblock_app");
+    expect(text).toContain("_mount_codeblock_app");
     expect(text.toLowerCase()).toContain("read once, at start");
   });
 

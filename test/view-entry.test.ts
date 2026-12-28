@@ -58,7 +58,7 @@ function hostThatServes(
         options.configuration === undefined
           ? { content: [{ type: "text", text: "{}" }] }
           : { content: [{ type: "text", text: options.configuration }] };
-    } else if (params?.name === "mount_codeblock_app") {
+    } else if (params?.name === "_mount_codeblock_app") {
       mounted?.push(params.arguments as Record<string, unknown>);
       result = {
         structuredContent: {
@@ -67,7 +67,7 @@ function hostThatServes(
           ...(options.missing === undefined ? {} : { missingFiles: options.missing }),
         },
       };
-    } else if (params?.name === "unmount_codeblock_app") {
+    } else if (params?.name === "_unmount_codeblock_app") {
       spent?.push(params.arguments as Record<string, unknown>);
       result = {};
     } else if (params?.name === "list_documents") {
@@ -145,7 +145,7 @@ describe("the View, mounted over a host", () => {
   });
 
   it("reads the Space through the tools, and writes through the checked path", async () => {
-    // It used to be read-only. Saving now goes through `save_document`, which refuses a document
+    // It used to be read-only. Saving now goes through `_save_document`, which refuses a document
     // that moved underneath, so the View can write without pretending the Space is unlocked.
     const host = hostThatServes();
     const storage = new HostStorage(new Bridge(host.target));

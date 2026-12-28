@@ -138,6 +138,18 @@ _Avoid_: guest, sub-host, inner host
 This application. There is one of it: one server, one **UI resource**, one tool surface.
 _Avoid_: the mcp-app, the server, the dashboard variant
 
+**Underscored tool**
+A tool whose name begins with `_`: its caller is code this application ships — the View, the
+dispatcher — reached by exact name from inside a frame, never chosen from a host's menu by a
+person. Every other tool on the surface is one a person or their conversation reaches.
+_Avoid_: internal tool, private tool, hidden tool
+
+**Front page**
+The Document a **Space** introduces itself by when no path is named: `index.md` at its root, else
+the first Document that root's listing puts up. Naming it in the answer is part of answering — a
+substitution nobody can see is worse than none.
+_Avoid_: default document, landing page
+
 ## Boards
 
 **Dashboard**

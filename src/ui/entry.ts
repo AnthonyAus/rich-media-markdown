@@ -36,7 +36,7 @@ export class HostStorage {
     return this.versions.get(relativePath);
   }
 
-  // Reads cannot write; saving goes through `save_document`, which checks the version the person
+  // Reads cannot write; saving goes through `_save_document`, which checks the version the person
   // was shown before it writes anything.
   readonly writable = true;
   readonly readOnlyReason = "";
@@ -88,7 +88,7 @@ export class HostStorage {
     expected: { size: number; mtimeMs: number },
   ): Promise<{ written: boolean; message?: string; bothVersions?: boolean }> {
     const result = (await this.bridge.request("tools/call", {
-      name: "save_document",
+      name: "_save_document",
       arguments: { path: relativePath, text, size: expected.size, mtimeMs: expected.mtimeMs },
     })) as ToolResult & { structuredContent?: { refused?: boolean } };
     const message = result.content?.map((part) => part.text ?? "").join(" ") ?? "";
@@ -385,7 +385,7 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     // Into the Space's own queue: durable, and waited on by whoever comes looking. The harness
     // sees an offer on its next turn; nothing here starts a turn in the person's chat.
     offerConcept: async (offer: { document: string; anchor: string; body: string; prompt: string }) => {
-      await bridge.request("tools/call", { name: "offer_concept", arguments: offer });
+      await bridge.request("tools/call", { name: "_offer_concept", arguments: offer });
     },
     hasUnsavedEdits: () => unsaved,
     setUnsavedEdits: (dirty: boolean) => {
@@ -447,7 +447,7 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     // three go through tools like everything else — the card touches no filesystem of its own.
     acquireEdit: async (relativePath: string) => {
       const result = (await bridge.request("tools/call", {
-        name: "begin_edit",
+        name: "_begin_edit",
         arguments: { path: relativePath, holder },
       })) as ToolResult;
       if (!result.isError) return undefined;
@@ -455,7 +455,7 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     },
     releaseEdit: async (relativePath: string) => {
       await bridge.request("tools/call", {
-        name: "end_edit",
+        name: "_end_edit",
         arguments: { path: relativePath, holder },
       });
     },
@@ -463,7 +463,7 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     // its own, so questions wait on the board and answers are read back by id.
     sendComment: async (ask: { document: string; anchor: string; body: string }) => {
       const result = (await bridge.request("tools/call", {
-        name: "send_comment",
+        name: "_send_comment",
         arguments: ask,
       })) as ToolResult & { structuredContent?: { ask?: { id?: string } } };
       if (result.isError) {
@@ -475,7 +475,7 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
     },
     fetchReplies: async (ids: readonly string[]) => {
       const result = (await bridge.request("tools/call", {
-        name: "comment_replies",
+        name: "_comment_replies",
         arguments: { ids: [...ids] },
       })) as ToolResult & {
         structuredContent?: { replies?: { commentId?: string; text?: string }[] };
@@ -487,11 +487,11 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
         .map((reply) => ({ commentId: reply.commentId, text: reply.text }));
     },
     dropComment: async (id: string) => {
-      await bridge.request("tools/call", { name: "drop_comment", arguments: { id } });
+      await bridge.request("tools/call", { name: "_drop_comment", arguments: { id } });
     },
     editStatus: async (relativePath: string) => {
       const result = (await bridge.request("tools/call", {
-        name: "edit_status",
+        name: "_edit_status",
         arguments: { path: relativePath },
       })) as ToolResult & {
         structuredContent?: {
@@ -532,7 +532,7 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
           : card.spec.meta;
       card.record(`asked ${wanted_server ?? card.spec.language}'s server for an app`);
       const result = (await bridge.request("tools/call", {
-        name: "mount_codeblock_app",
+        name: "_mount_codeblock_app",
         // The block's own lines travel with the request, so an app drawing what it is handed has something
         // to hand rather than a fallback of its own to guess at.
         arguments: { language: card.spec.language, meta, ...(card.spec.source ? { source: card.spec.source } : {}) },
@@ -591,7 +591,7 @@ export async function start(options: StartOptions = {}): Promise<Shell> {
       const grant = grants.get(card);
       grants.delete(card);
       if (grant === undefined) return;
-      void bridge.request("tools/call", { name: "unmount_codeblock_app", arguments: { grant } });
+      void bridge.request("tools/call", { name: "_unmount_codeblock_app", arguments: { grant } });
     },
     /**
      * Consent, asked of the person in their own document rather than assumed.

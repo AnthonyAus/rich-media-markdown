@@ -81,7 +81,7 @@ when the code exists.
   there. Done when a document whose fences have apps shows them as text with no frame served.
 - [x] 6.2 Rebuild cards through the existing render-and-mount path on return to the rich surface,
   releasing no grant and duplicating none. Done when returning mounts the cards again and
-  `unmount_codeblock_app` is not called by a crossing.
+  `_unmount_codeblock_app` is not called by a crossing.
 - [x] 6.3 Keep Codeblock Meta editable as ordinary text on the verbatim surface. Done when an
   attribute typed into an info string is present after saving and still present when the rich
   surface shows the document.

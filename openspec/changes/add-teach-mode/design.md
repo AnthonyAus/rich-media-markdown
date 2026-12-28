@@ -50,7 +50,7 @@ on a board like an offer; an open View claims it by polling. The alternative —
 through the mounting call's arguments — covers the cold mount but not the View that is already
 open, which is the common case for the comment path: the person is looking at the document when
 they ask. Polling beside the comment poll costs one more `tools/call` per interval over a tiny
-file, the same shape as `comment_replies` already pays. The `teach` tool still declares
+file, the same shape as `_comment_replies` already pays. The `teach` tool still declares
 `_meta.ui` like our other tools, so a request filed from the harness prompt opens the View on the
 asked document and teaches at boot from the mount arguments — both channels, one record, deduped
 by id.

@@ -6,13 +6,13 @@ See proposal.md — Why. What shapes the approach is what already stands.
 
 The board is finished and small. `src/server/comments.ts` keeps asks and replies in one JSONL
 beside the Space (`.markdown-mcp/comments.jsonl`), serialises its writers through an exclusive
-chain, and exposes five tools registered at `src/server/tools.ts`: `send_comment`,
-`pending_comments`, `reply_comment`, `comment_replies`, `drop_comment`. Replying to an id not on
+chain, and exposes five tools registered at `src/server/tools.ts`: `_send_comment`,
+`pending_comments`, `reply_comment`, `_comment_replies`, `_drop_comment`. Replying to an id not on
 the board is refused rather than landed unheard. Cards read answers back by id; nothing pushes.
 
 The residency fact this design rests on belongs to the host, not to us: a `persistent: true` MCP
 server runs as one shared stdio daemon per Space ("one copy at a time decides who serves this
-name"), and every ask is written through `send_comment` — so the process that would dispatch is
+name"), and every ask is written through `_send_comment` — so the process that would dispatch is
 necessarily alive at the moment the queue grows. Two house facts follow from probing: `src/` has
 never spawned a child process today, so dispatch is the first and this design owns that decision;
 and the knob precedent is environmental (`MARKDOWN_MCP_ONE_INSTANCE`, `MARKDOWN_MCP_HUB`,
@@ -44,7 +44,7 @@ the main specs (adjacent gap, separate change); dispatch history beyond a log fi
    worst and stays visible either way. Rejected: a `dispatched.jsonl`
    ledger (state that can be lost and then lies).
 3. **Fire-and-forget, failures logged not thrown.** `spawn` detached and unref'd, stdio appended to
-   `.markdown-mcp/dispatch.log`; `send_comment` never awaits it. A run that dies leaves its ask
+   `.markdown-mcp/dispatch.log`; `_send_comment` never awaits it. A run that dies leaves its ask
    pending; the next start picks it up. The cost of that simplicity is bounded and visible: a
    re-run may post a second reply under the same ask, and the board shows both rows.
 4. **Harness-agnostic launch with a Freehand-shaped default.** The frame is always written to
@@ -60,7 +60,7 @@ the main specs (adjacent gap, separate change); dispatch history beyond a log fi
    nothing — the rollout discipline is dry-run against the knowledge Space, frames read, then live.
    Recorded as an owner-vetoable assumption: v1 ships default-off.
 6. **Scope enforced by framing, refused by the tools.** Structural guarantees do the heavy lifting:
-   the board writes are the comment tools, and document writes need `begin_edit`/`save_document`,
+   the board writes are the comment tools, and document writes need `_begin_edit`/`_save_document`,
    which the frame forbids and the edit records make auditable. The propose-don't-write rule for
    concepts lives in frame text, because no tool boundary expresses "propose". The honest limit is
    named in Risks.
@@ -69,7 +69,7 @@ the main specs (adjacent gap, separate change); dispatch history beyond a log fi
 
 ## Risks / Trade-offs
 
-- **A live run is a full agent holding the owner's fleet.** It *could* reach `save_document` or a
+- **A live run is a full agent holding the owner's fleet.** It *could* reach `_save_document` or a
   shell. Mitigation in v1 is the frame plus auditability (dispatch log, edit swap records, git
   diffs); stronger containment — a narrowed responder configuration or tool-filtered profile — is
   deliberate future work, not

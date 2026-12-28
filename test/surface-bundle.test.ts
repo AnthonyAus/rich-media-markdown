@@ -51,7 +51,7 @@ async function boot(document_ = DOCUMENT) {
               content: [{ type: "text", text: document_ }],
               structuredContent: { size: new TextEncoder().encode(document_).length, mtimeMs: 1700 },
             };
-          } else if (name === "save_document") {
+          } else if (name === "_save_document") {
             writes.push({ name, arguments: m.params?.["arguments"] ?? {} });
             result = { content: [{ type: "text", text: "saved" }], isError: false };
           }

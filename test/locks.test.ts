@@ -101,7 +101,7 @@ describe("taking an edit", () => {
     const second = await locks.begin("doc.md", "the next person");
     expect(second.taken).toBe(false);
     if (second.taken) return;
-    expect(second.message).toContain("end_edit");
+    expect(second.message).toContain("_end_edit");
     expect(second.message).toContain("force");
   });
 

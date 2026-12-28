@@ -33,7 +33,7 @@ without losing the words they have already typed.
 - Each surface keeps its own session history. Undo does not cross a switch, and the control says
   so plainly rather than promising a merge nobody built.
 - Unchanged: the swap-file edit mark is held across a switch, dirty marking, the unsaved-changes
-  warning, Abort, reload and the `note_edit` offer all behave as they do now.
+  warning, Abort, reload and the `_note_edit` offer all behave as they do now.
 - Not breaking. No tool is added or changed, no configuration key moves, no protocol message
   changes, and no runtime dependency is taken: the Verbatim Surface is our own editable field, not
   Monaco or CodeMirror.

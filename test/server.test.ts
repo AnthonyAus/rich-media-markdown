@@ -48,10 +48,10 @@ describe("the server's tool surface", () => {
       [
         // The caption convention arrived with hosts that show many cards at once: `describe`
         // answers what a document is called and about, so any MCP app can implement the same one.
-        "list_documents", "read_document", "describe", "resolve_reference", "save_document",
-        "offer_concept", "pending_offers", "take_offers",
-        "begin_edit", "end_edit", "note_edit", "edit_status",
-        "send_comment", "pending_comments", "reply_comment", "comment_replies", "drop_comment",
+        "list_documents", "read_document", "describe", "resolve_reference", "_save_document",
+        "_offer_concept", "pending_offers", "take_offers",
+        "_begin_edit", "_end_edit", "_note_edit", "_edit_status",
+        "_send_comment", "pending_comments", "reply_comment", "_comment_replies", "_drop_comment",
       ].sort(),
     );
   });
@@ -62,13 +62,13 @@ describe("the server's tool surface", () => {
     // still not exposed, and neither was ever asked for. The queue tools write their own machine
     // state beside the documents — no document is written by any of them.
     const { tools } = await client.listTools();
-    expect(names(tools)).toContain("save_document");
+    expect(names(tools)).toContain("_save_document");
     expect(names(tools).filter((name) => /delete|remove|search|find|grep/i.test(name))).toEqual([]);
   });
 
   it("carries an offer from the card's side to whoever comes looking", async () => {
     const offered = await client.callTool({
-      name: "offer_concept",
+      name: "_offer_concept",
       arguments: { document: "index.md", anchor: "the city", body: "noir sprawl", prompt: "Add the city as a concept." },
     });
     const added = (offered.structuredContent as { offer: { id: string } }).offer;
@@ -129,7 +129,7 @@ describe("the server's tool surface", () => {
 
 describe("the rules we enforce on others, applied to ourselves", () => {
   // The edit-record tools are the exception, and the exception is the point: a card for
-  // end_edit would be a lie, and mounting a viewer for every poll would be noise. Tools that
+  // _end_edit would be a lie, and mounting a viewer for every poll would be noise. Tools that
   // answer a person declare an interface; tools that answer the machine do not.
   // The comment board joins the edit records as cardless: its interface is the comment box in
   // the View itself, and mounting another viewer for each reply poll would be noise squared.
@@ -137,8 +137,8 @@ describe("the rules we enforce on others, applied to ourselves", () => {
   // calls it while arranging cards must not end up with a second viewer for the same document.
   const CARDLESS = new Set([
     "describe",
-    "begin_edit", "end_edit", "note_edit", "edit_status",
-    "send_comment", "pending_comments", "reply_comment", "comment_replies", "drop_comment",
+    "_begin_edit", "_end_edit", "_note_edit", "_edit_status",
+    "_send_comment", "pending_comments", "reply_comment", "_comment_replies", "_drop_comment",
   ]);
 
   it("declares a ui:// resource on every tool that answers a person", async () => {
@@ -156,40 +156,40 @@ describe("the rules we enforce on others, applied to ourselves", () => {
 
   it("carries a note from an agent to an editor who is still typing", async () => {
     const began = await client.callTool({
-      name: "begin_edit",
+      name: "_begin_edit",
       arguments: { path: "index.md", holder: "the view" },
     });
     expect((began.structuredContent as { taken: boolean }).taken).toBe(true);
 
     const rival = await client.callTool({
-      name: "begin_edit",
+      name: "_begin_edit",
       arguments: { path: "index.md", holder: "another view" },
     });
     expect(rival.isError).toBe(true);
 
     const noted = await client.callTool({
-      name: "note_edit",
+      name: "_note_edit",
       arguments: { path: "index.md", text: "a link was added above your caret" },
     });
     expect((noted.structuredContent as { lock: { notes: unknown[] } }).lock.notes).toHaveLength(1);
 
-    const status = await client.callTool({ name: "edit_status", arguments: { path: "index.md" } });
+    const status = await client.callTool({ name: "_edit_status", arguments: { path: "index.md" } });
     const answered = status.structuredContent as { held: boolean; docMoved: boolean };
     expect(answered.held).toBe(true);
     expect(answered.docMoved).toBe(false);
 
     const ended = await client.callTool({
-      name: "end_edit",
+      name: "_end_edit",
       arguments: { path: "index.md", holder: "the view" },
     });
     expect(ended.isError).toBeFalsy();
-    const after = await client.callTool({ name: "edit_status", arguments: { path: "index.md" } });
+    const after = await client.callTool({ name: "_edit_status", arguments: { path: "index.md" } });
     expect((after.structuredContent as { held: boolean }).held).toBe(false);
   });
 
   it("carries a question from the card and an answer back to it", async () => {
     const sent = await client.callTool({
-      name: "send_comment",
+      name: "_send_comment",
       arguments: { document: "index.md", anchor: "the city", body: "which decade is this?" },
     });
     const ask = (sent.structuredContent as { ask: { id: string } }).ask;
@@ -204,12 +204,12 @@ describe("the rules we enforce on others, applied to ourselves", () => {
     });
     expect(answered.isError).toBeFalsy();
 
-    const read = await client.callTool({ name: "comment_replies", arguments: { ids: [ask.id] } });
+    const read = await client.callTool({ name: "_comment_replies", arguments: { ids: [ask.id] } });
     expect(((read.structuredContent as { replies: { text: string }[] }).replies)[0]?.text).toBe(
       "the decade after the merge.",
     );
 
-    const dropped = await client.callTool({ name: "drop_comment", arguments: { id: ask.id } });
+    const dropped = await client.callTool({ name: "_drop_comment", arguments: { id: ask.id } });
     expect((dropped.structuredContent as { removed: number }).removed).toBe(2);
     const after = await client.callTool({ name: "pending_comments", arguments: {} });
     const noneText = ((after.content as { text?: string }[] | undefined)?.[0]?.text) ?? "";
@@ -291,5 +291,79 @@ describe("the describe caption", () => {
     const answer = await client.callTool({ name: "describe", arguments: { path: "index.md", directory: "." } });
     const said = ((answer.content as { type: string; text: string }[])[0]?.text ?? "");
     expect(said).toContain('describe takes path; "directory" is not one of them');
+  });
+});
+
+describe("the document tools a picker can run with nothing filled in", () => {
+  /** A second Space, for the cases the shared fixture's own layout would answer differently. */
+  async function serverOver(name: string, files: Record<string, string>) {
+    const base = path.join(outside, name);
+    mkdirSync(base, { recursive: true });
+    for (const [relative, text] of Object.entries(files)) {
+      const file = path.join(base, relative);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
+    const space = new Space({ root: base });
+    const server = createServer({ space, storage: new FilesystemStorage(space) });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const other = new Client({ name: "picker", version: "0.0.0" });
+    await Promise.all([server.connect(serverTransport), other.connect(clientTransport)]);
+    return other;
+  }
+
+  const textOf = (result: { content?: unknown }) =>
+    ((result.content as { type: string; text: string }[])[0]?.text ?? "");
+  const structureOf = (result: { structuredContent?: unknown }) =>
+    result.structuredContent as Record<string, unknown> | undefined;
+
+  it("declares a default for every argument it takes, and requires none", async () => {
+    const { tools } = await client.listTools();
+    for (const name of ["list_documents", "read_document"]) {
+      const schema = tools.find((tool) => tool.name === name)?.inputSchema as
+        | { properties: Record<string, { default?: unknown }>; required?: string[] }
+        | undefined;
+      // The point a picker reads: a field nobody can leave blank is a person who has to know the
+      // Space before they can ask what it holds. Defaults here mean the dialog can be run as drawn.
+      expect(schema?.required ?? [], `${name} requires arguments`).toEqual([]);
+      const values = Object.values(schema?.properties ?? {}).map((field) => field.default);
+      expect(values.length, `${name} declares no properties`).toBeGreaterThan(0);
+      expect(values.every((value) => value !== undefined), `${name} leaves an argument without a default`).toBe(true);
+    }
+  });
+
+  it("lists the Space root when a listing names no directory", async () => {
+    const result = await client.callTool({ name: "list_documents", arguments: {} });
+    expect(textOf(result)).toContain("[doc] index.md");
+    expect(structureOf(result)).toMatchObject({ directory: ".", spaceRoot: root });
+  });
+
+  it("reads the Space's front page when a reading names no path", async () => {
+    const result = await client.callTool({ name: "read_document", arguments: {} });
+    expect(textOf(result)).toBe("# Root\n");
+    // Named rather than left to be inferred: a substitution nobody can see is worse than none.
+    expect(structureOf(result)).toMatchObject({ path: "index.md", defaulted: true });
+  });
+
+  it("says which Document was chosen, when no path is named and there is no index.md", async () => {
+    const other = await serverOver("no-index", { "aaa.md": "# First\n", "zzz.md": "# Later\n" });
+    const result = await other.callTool({ name: "read_document", arguments: {} });
+    expect(textOf(result)).toBe("# First\n");
+    expect(structureOf(result)).toMatchObject({ path: "aaa.md", defaulted: true });
+  });
+
+  it("refuses plainly when no path is named and the root holds no Document", async () => {
+    const other = await serverOver("nothing-here", { "notes/held.md": "# Held\n" });
+    const result = await other.callTool({ name: "read_document", arguments: {} });
+    expect(result.isError).toBe(true);
+    // Two things a caller cannot infer from a failure alone: where the Space is, and what to ask next.
+    const said = textOf(result);
+    expect(said).toContain("No path was given");
+    expect(said).toContain("list_documents");
+  });
+
+  it("still refuses a stray argument beside the ones it declares", async () => {
+    const result = await client.callTool({ name: "read_document", arguments: { directory: "." } });
+    expect(textOf(result)).toContain('read_document takes path; "directory" is not one of them');
   });
 });

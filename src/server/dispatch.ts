@@ -126,8 +126,8 @@ export function renderFrame(ask: CommentAsk, spaceRoot: string): string {
     "",
     "Scope, and the whole of it:",
     `- Answer only. The single write operation available to you is reply_comment("${ask.id}", "<your answer>").`,
-    "- Propose, do not write: a concept change travels as offer_concept(...); edit marks (begin_edit, note_edit) describe intent only. Saving a document is not part of this dispatch.",
-    "- Reading is open: list_documents, comment_replies, and whatever read-only tooling the run already carries.",
+    "- Propose, do not write: a concept change travels as _offer_concept(...); edit marks (_begin_edit, _note_edit) describe intent only. Saving a document is not part of this dispatch.",
+    "- Reading is open: list_documents, _comment_replies, and whatever read-only tooling the run already carries.",
     "- Finish by replying. A dispatch that ends without reply_comment leaves the question pending, and a third such attempt is given up on.",
   ].join("\n");
 }

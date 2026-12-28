@@ -9,7 +9,7 @@ a person happens to come looking. The knowledge Space carries one hundred-odd do
 be raised from; answer latency is however long the asking hand and the noticing hand are apart.
 
 The piece that could end the wait is already resident at the moment any ask can land. Asks do not
-arrive on their own: a card raises one through `send_comment`, served by exactly the persistent
+arrive on their own: a card raises one through `_send_comment`, served by exactly the persistent
 daemon this change extends — one copy per Space, started on demand, alive whenever the queue grows.
 So the trigger needs no scheduler: a timer polling an idle board pays cost every minute to learn
 nothing, and a sidecar watcher is a second long-lived process observing a file only the first
@@ -25,7 +25,7 @@ act.
 
 ## What Changes
 
-- **Recording a question may start work.** When `send_comment` records an ask successfully and
+- **Recording a question may start work.** When `_send_comment` records an ask successfully and
   dispatch is enabled, the server enqueues a detached answering run framed with the ask's id,
   document, anchor and body. The board's write path never waits on the run, nor fails because of it.
 - **The mode is an environment knob, off until asked.** `MARKDOWN_MCP_AUTO_ANSWER` takes `off`

@@ -66,8 +66,8 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
 
 ## Tools
 
-Six tools, plus the interface, three prompts and the skill. **Editing is live**: the interface
-opens a document in an editor and writes it through `save_document`, which refuses when the file
+Nineteen tools, plus the interface, three prompts and the skill. **Editing is live**: the interface
+opens a document in an editor and writes it through `_save_document`, which refuses when the file
 has moved underneath and offers both versions rather than overwriting either.
 
 There is still **no search tool**, and nothing removes a document. The write tool is a change of
@@ -78,13 +78,42 @@ The editor is **the document's own text in a field**, deliberately. A rich edito
 model of the document and writes back what it can serialise, which re-flows the file; the text in a
 field is the text in the file, so what a person reads is what gets written and nothing else moves.
 
+### The tools a person or their conversation reaches
+
 | Tool | Arguments | What it does |
 |---|---|---|
-| `list_documents` | `directory?` (relative; `"."` is the root) | Lists a directory. Directories come first. |
-| `read_document` | `path` (required) | Reads one document; returns its text, size and mtime. |
+| `list_documents` | `directory` — default `"."`, the Space root | Lists a directory. Directories come first. |
+| `read_document` | `path` — blank reads the front page | Reads one document; returns its text, size and mtime. |
+| `describe` | `path` | The title and a brief description of one document, for hosts that caption cards. |
 | `resolve_reference` | `reference` (required), `from?` | Resolves a relative markdown reference. A directory selects `index.md`. |
-| `mount_codeblock_app` | `language` (required), `meta?`, `uri?` | Serves a codeblock's app and returns `{url, grant, policy, bytes}`. |
-| `unmount_codeblock_app` | `grant` (required) | Spends a grant, so nothing it served resolves afterwards. |
+| `pending_offers` / `take_offers` | `document?` / `ids?` | What is waiting in the concept queue, and taking it out of the queue. |
+| `pending_comments` / `reply_comment` | `document?` / `id`, `text` | What is waiting for an answer, and answering it. |
+
+**Both arguments of the two document tools carry defaults, and they require nothing.** A host's app
+picker draws a field per argument and offers to run the tool as drawn, so an argument without a
+default is a field nobody can leave blank: `list_documents {}` lists the Space root, and
+`read_document {}` opens the front page — `index.md` where there is one, else the first document
+the root lists, named in the answer so no substitution is invisible. Where the root holds no
+Document at all, the ask is refused plainly rather than answered with something made up.
+
+### The tools whose caller is code this project ships
+
+Every one of these begins with `_`, because the name says who may call it. They are the View's own
+machinery — saving, the edit records, the card's comment traffic, mounting — reached by name from
+inside a frame, not picked from a menu by a person.
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `_save_document` | `path`, `text`, `size`, `mtimeMs` | Writes what the person edited, refusing a file that moved underneath. |
+| `_begin_edit` / `_end_edit` | `path`, `holder?` | Takes and releases a document's edit record. |
+| `_note_edit` / `_edit_status` | `path` and co. | Notes who is writing, and reports who holds a document. |
+| `_send_comment` / `_comment_replies` / `_drop_comment` | `document`, `anchor`, `body?` and ids | The card's own side of a comment thread. |
+| `_offer_concept` | `document`, `anchor`, `body?`, `prompt?` | Puts an offer in the queue, where `take_offers` picks it up. |
+| `_mount_codeblock_app` | `language` (required), `meta?`, `source?` | Serves a codeblock's app and returns `{url, grant, policy, bytes}`. |
+| `_unmount_codeblock_app` | `grant` (required) | Spends a grant, so nothing it served resolves afterwards. |
+
+A `_`-prefixed tool stays callable by exact name from anywhere — including a harness run answering
+one comment thread through `reply_comment` — but it is not presented as something to choose from.
 
 The three document tools came first and the two mount tools were **added later by decision, not by
 drift**: how a mount URL reaches a frame was never settled, and a tool was the answer. That amends

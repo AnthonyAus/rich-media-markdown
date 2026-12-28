@@ -247,6 +247,12 @@ rule ListADirectoryOfTheSpace {
         -- Directories come first, then entries by name; each is marked whether it is
         -- a directory or a Document. A directory whose index.md exists is an OKF
         -- collection, and a reference to it resolves to that collection's index.
+        --
+        -- Every argument a picker-facing tool takes carries a default — '.' for a
+        -- directory — because a host's app picker offers to run the tool as soon as it
+        -- is chosen, and an argument without a default is a field nobody can leave blank.
+        -- A person who wants to see what a Space holds should not have to know its layout
+        -- before they can ask.
 }
 
 rule StateWhenADirectoryHoldsNoDocuments {
@@ -258,6 +264,18 @@ rule StateWhenADirectoryHoldsNoDocuments {
         -- Decided: a directory with no Markdown files in it is stated as such, without
         -- trying to show it. Nothing is invented to fill the screen.
 }
+
+rule AnswerAReadingAskedWithoutAPath {
+    when: ReadingAsked(path)
+    requires: no_path_named(path)
+    ensures: FrontPageRead()
+
+    @guidance
+        -- A reading asked for with no name is answered with the Document a Space introduces
+        -- itself by: index.md at its root, else the first Document the root's own listing
+        -- puts up. Nothing is invented to stand in for a missing name, and the answer names
+        -- the Document it read, so no substitution is invisible. A root holding no Document
+        -- refuses the ask plainly rather than answering with something made up.
 
 rule ResolveAReferenceWrittenInsideADocument {
     when: InsideReferenceAsked(reference, from)
@@ -668,9 +686,15 @@ surface WorkspaceServer {
         -- rather than followed.
 
     @guidance
-        -- The server is read-only by decision except for save_document, which is a
+        -- The server is read-only by decision except for _save_document, which is a
         -- change of kind: it amends the decision that a chat host does not write into a
         -- Space. There is still no search tool, and nothing removes a document.
+        --
+        -- Names say who may call them. A tool whose caller is code this project ships —
+        -- the View, the dispatcher — begins with an underscore, so the tools left
+        -- unprefixed are the ones a person or their conversation is meant to reach:
+        -- list, read, describe, resolve, and the board's questions and answers. Save,
+        -- the edit records, the card's own comment traffic and mounting carry the mark.
 }
 
 surface EditorView {

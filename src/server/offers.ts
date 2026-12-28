@@ -132,7 +132,7 @@ export class OfferQueue {
 /** The three tools the queue answers with: put in, look, take out. */
 export function registerOffers(server: McpServer, queue: OfferQueue): void {
   server.registerTool(
-    "offer_concept",
+    "_offer_concept",
     {
       title: "Offer a concept",
       description:
@@ -140,7 +140,7 @@ export function registerOffers(server: McpServer, queue: OfferQueue): void {
         "until someone comes looking. Nothing here is sent anywhere and nothing runs itself — an " +
         "offer waits for an agent turn, or for the person to ask for one.",
       inputSchema: accepts(
-        "offer_concept",
+        "_offer_concept",
         {
           document: z.string().describe("The document the words were highlighted in, relative to the Space"),
           anchor: z.string().describe("The words that were highlighted"),

@@ -13,7 +13,7 @@ further discovery. Wayfinder plans; it does not build.
 
 ## Notes
 
-**A fingerprint does not survive being invented twice.** Testing `save_document` by computing the
+**A fingerprint does not survive being invented twice.** Testing `_save_document` by computing the
 version from Python (`os.path.getmtime() * 1000`) refused saves that should have succeeded: float
 seconds multiplied by a thousand do not reproduce Node's `mtimeMs` bit for bit, and
 `sameFingerprint` compares exactly. Using the fingerprint **the server itself served** in

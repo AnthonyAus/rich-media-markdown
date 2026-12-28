@@ -5,7 +5,7 @@
  * answer: the card cannot receive a push from anywhere, so what leaves the frame is a record here,
  * and what comes back is read by the card asking for its own ids. Both live beside the documents
  * in the Space's machine state, never among them, and a thread closed — or a card gone — takes
- * its records with it through `drop_comment`, so nothing outlives its question by design.
+ * its records with it through `_drop_comment`, so nothing outlives its question by design.
  */
 
 import { randomUUID } from "node:crypto";
@@ -109,7 +109,7 @@ export class CommentBoard {
       const { kind: _kind, ...record } = row;
       void _kind;
       // Told once the record is truly on the board — deferred so no answer ever waits on the
-      // listener, and wrapped because a dispatcher that throws must never alter send_comment.
+      // listener, and wrapped because a dispatcher that throws must never alter _send_comment.
       if (this.options.onAsked !== undefined) {
         const tell = this.options.onAsked;
         setImmediate(() => {
@@ -182,14 +182,14 @@ export class CommentBoard {
 
 export function registerComments(server: McpServer, board: CommentBoard): void {
   server.registerTool(
-    "send_comment",
+    "_send_comment",
     {
       title: "Send a comment",
       description:
         "Put a question asked from highlighted words on this Space's comment board, waiting for " +
         "an answer. The card that asked reads its answers back by id.",
       inputSchema: accepts(
-        "send_comment",
+        "_send_comment",
         {
           document: z.string().describe("The document the words were highlighted in, relative to the Space"),
           anchor: z.string().describe("The words that were highlighted"),
@@ -253,12 +253,12 @@ export function registerComments(server: McpServer, board: CommentBoard): void {
   );
 
   server.registerTool(
-    "comment_replies",
+    "_comment_replies",
     {
       title: "Comment replies",
       description: "Everything said under the named comment asks, oldest first. Pollable; changes nothing.",
       inputSchema: accepts(
-        "comment_replies",
+        "_comment_replies",
         {
           ids: z.array(z.string()).optional().describe("The comment ask ids; omitted returns every reply"),
         },
@@ -275,14 +275,14 @@ export function registerComments(server: McpServer, board: CommentBoard): void {
   );
 
   server.registerTool(
-    "drop_comment",
+    "_drop_comment",
     {
       title: "Drop a comment thread",
       description:
         "Remove a thread from the board — the question and every answer under it. A card closing " +
         "its thread drops it, so nothing outlives its question by design.",
       inputSchema: accepts(
-        "drop_comment",
+        "_drop_comment",
         {
           id: z.string().describe("The comment ask whose thread is closed"),
         },

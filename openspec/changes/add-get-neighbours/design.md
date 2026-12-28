@@ -48,7 +48,7 @@ Alternatives considered:
 - **Rescan everything per call.** Correct, and honestly fine for Spaces of tens of documents —
   but O(Space) reads *per ask*, and hosts ask while browsing. Rejected on cost alone, since the
   indexed version is barely more code.
-- **Event-driven maintenance** (patch the index on `save_document` and on watcher refreshes).
+- **Event-driven maintenance** (patch the index on `_save_document` and on watcher refreshes).
   Rejected: saves and watchers do not see every writer, so fingerprint validation would be needed
   underneath anyway — the rejected design becomes a warm-up layer on top of the chosen one. It
   can be added later purely as an optimisation without touching the specs.
