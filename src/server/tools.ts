@@ -5,12 +5,14 @@
  * tools and skills that already operate on the Storage.
  */
 
+import { resolve as resolvedPath } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { accepts } from "./arguments.js";
 import { describeDocument } from "./describe.js";
 import { resolveReference } from "../space/references.js";
-import { Space } from "../space/space.js";
+import { Space, SpaceError } from "../space/space.js";
+import { FilesystemStorage } from "../storage/filesystem.js";
 import type { Storage } from "../storage/storage.js";
 
 export interface ToolDeps {
@@ -64,6 +66,32 @@ export function uiMeta(): Record<string, unknown> {
 }
 
 export function createServer({ space, storage, apps, previewOrigins, comments }: ToolDeps): McpServer {
+  /**
+   * The Space a call means. A folder the call names wins over the one this server was launched against: that
+   * argument is fixed when the process started, while a conversation knows which folder it is standing in. Naming
+   * nothing keeps what was always answered, so a caller that says nothing cannot be surprised.
+   *
+   * A second Space is cheap — a stat and a realpath — and carries its own containment rules, so a folder that is
+   * not a Space is refused here rather than read as though it were one.
+   */
+  function spaceFor(folder: unknown): { space: Space; storage: Storage } | { error: string } {
+    const named = typeof folder === "string" ? folder.trim() : "";
+    if (named === "") return { space, storage };
+    try {
+      const other = new Space({ root: resolvedPath(named) });
+      return { space: other, storage: new FilesystemStorage(other) };
+    } catch (error) {
+      return {
+        error: error instanceof SpaceError ? error.message
+          : `The Space could not be opened: ${named} (${String((error as NodeJS.ErrnoException).code ?? error)})`,
+      };
+    }
+  }
+
+  /** The argument every tool that acts in a Space carries: which Space, marked as the conversation's to answer. */
+  const folderArg = () => z.string().optional().default("")
+    .describe("The Space to act in. With none given, the Space this server was launched against.")
+    .meta({ "x-conversation": "folder" });
   // The Skills extension is declared alongside the resources capability, which the specification
   // requires both of. A client issues skills/list and skills/get only after observing it.
   const server = new McpServer(
@@ -113,13 +141,16 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
             .optional()
             .default(".")
             .describe("Directory relative to the Space root; '.' is the root itself"),
+          folder: folderArg(),
         },
       ),
       _meta: uiMeta(),
     },
-    async ({ directory }) => {
+    async ({ directory, folder }) => {
       const here = directory ?? ".";
-      const entries = await storage.list(here);
+      const target = spaceFor(folder);
+      if ("error" in target) return { content: [{ type: "text", text: target.error }], isError: true };
+      const entries = await target.storage.list(here);
       const lines = entries.map(
         (entry) => `${entry.isDirectory ? "[dir] " : entry.isDocument ? "[doc] " : "[   ] "}${entry.name}`,
       );
@@ -129,7 +160,7 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
       // than go looking through the repository that serves it.
       return {
         content: [{ type: "text", text: lines.join("\n") || "(empty)" }],
-        structuredContent: { spaceRoot: space.root, directory: here },
+        structuredContent: { spaceRoot: target.space.root, directory: here },
       };
     },
   );
@@ -150,18 +181,21 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
             .optional()
             .default("")
             .describe("Path relative to the Space root; blank reads the Space's front page"),
+          folder: folderArg(),
         },
       ),
       _meta: uiMeta(),
     },
-    async ({ path }) => {
+    async ({ path, folder }) => {
       // A blank path is not an error and not a guess either: it is answered with the one document a
       // Space introduces itself by, and the answer says which document was chosen so nothing about
       // the substitution is invisible. `structuredContent.path` carries the document actually read,
       // which is also what a card opened from a picker with no arguments of its own needs.
       const asked = (path ?? "").trim();
+      const target = spaceFor(folder);
+      if ("error" in target) return { content: [{ type: "text", text: target.error }], isError: true };
       if (asked.length > 0) {
-        const read = await storage.read(asked);
+        const read = await target.storage.read(asked);
         return {
           content: [{ type: "text", text: read.text }],
           structuredContent: {
@@ -172,22 +206,22 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
           },
         };
       }
-      const frontPage = await frontDocument(storage);
+      const frontPage = await frontDocument(target.storage);
       if (frontPage === undefined) {
         return {
           content: [
             {
               type: "text",
               text:
-                `No path was given and the Space rooted at ${space.root} holds no document to read. ` +
+                `No path was given and the Space rooted at ${target.space.root} holds no document to read. ` +
                 "Name one, or list the root with list_documents to see what is there.",
             },
           ],
           isError: true,
-          structuredContent: { path: "", defaulted: true, spaceRoot: space.root },
+          structuredContent: { path: "", defaulted: true, spaceRoot: target.space.root },
         };
       }
-      const read = await storage.read(frontPage);
+      const read = await target.storage.read(frontPage);
       return {
         content: [{ type: "text", text: read.text }],
         structuredContent: {
@@ -241,13 +275,16 @@ export function createServer({ space, storage, apps, previewOrigins, comments }:
         {
           reference: z.string().describe("The relative reference"),
           from: z.string().optional().describe("Directory the reference is written in"),
+          folder: folderArg(),
         },
       ),
       _meta: uiMeta(),
     },
-    async ({ reference, from }) => {
-      const absolute = resolveReference(space, reference, from ?? ".");
-      const path = absolute.replace(space.root + "/", "").replace(/^\//, "");
+    async ({ reference, from, folder }) => {
+      const target = spaceFor(folder);
+      if ("error" in target) return { content: [{ type: "text", text: target.error }], isError: true };
+      const absolute = resolveReference(target.space, reference, from ?? ".");
+      const path = absolute.replace(target.space.root + "/", "").replace(/^\//, "");
       return {
         content: [{ type: "text", text: path }],
         structuredContent: { path },

@@ -233,7 +233,7 @@ describe("tools that were too agreeable with their arguments", () => {
     // Read the words themselves rather than a JSON dump of them: escaping the quotes around
     // "path" would make an assertion about wording depend on how the transport serialised it.
     const said = ((answer.content as { type: string; text: string }[])[0]?.text ?? "");
-    expect(said).toContain('list_documents takes directory; "path" is not one of them');
+    expect(said).toContain('list_documents takes directory, folder; "path" is not one of them');
     // Answering with the root listing would have been the plausible wrong answer this replaces.
     expect(said).not.toContain("[doc] index.md");
   });
@@ -241,7 +241,7 @@ describe("tools that were too agreeable with their arguments", () => {
   it("an argument no tool here declares is refused wherever it is sent", async () => {
     const answer = await client.callTool({ name: "read_document", arguments: { path: "index.md", directory: "." } });
     const said = ((answer.content as { type: string; text: string }[])[0]?.text ?? "");
-    expect(said).toContain('read_document takes path; "directory" is not one of them');
+    expect(said).toContain('read_document takes path, folder; "directory" is not one of them');
   });
 
   it("a listing says which Space it listed", async () => {
@@ -364,6 +364,6 @@ describe("the document tools a picker can run with nothing filled in", () => {
 
   it("still refuses a stray argument beside the ones it declares", async () => {
     const result = await client.callTool({ name: "read_document", arguments: { directory: "." } });
-    expect(textOf(result)).toContain('read_document takes path; "directory" is not one of them');
+    expect(textOf(result)).toContain('read_document takes path, folder; "directory" is not one of them');
   });
 });

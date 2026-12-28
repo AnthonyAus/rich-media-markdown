@@ -127,3 +127,58 @@ describe("a Space from start to finish", () => {
     );
   });
 });
+
+/**
+ * The Space a call names. A server is launched against one root, and a conversation stands in another; the folder
+ * the call carries wins, because a process cannot know which repository it is being asked about.
+ */
+describe("the Space a call names", () => {
+  it("marks the folder as the conversation's on every tool that acts in one", async () => {
+    const { tools } = await client.listTools();
+    for (const name of ["list_documents", "read_document", "resolve_reference"]) {
+      const schema = tools.find((tool) => tool.name === name)?.inputSchema as
+        | { properties?: Record<string, Record<string, unknown>> }
+        | undefined;
+      expect(schema?.properties?.folder?.["x-conversation"], `${name} marks its folder`).toBe("folder");
+    }
+  });
+
+  it("lists the Space the call named rather than the one it was launched against", async () => {
+    const other = realpathSync(mkdtempSync(path.join(tmpdir(), "named-")));
+    mkdirSync(path.join(other, "elsewhere"));
+    writeFileSync(path.join(other, "elsewhere", "note.md"), "# Elsewhere\n");
+    try {
+      const result = await client.callTool({ name: "list_documents", arguments: { folder: other } });
+      const listing = text(result);
+      expect(listing).toContain("[dir] elsewhere");
+      expect(listing).not.toContain("index.md");
+      const carried = (result as { structuredContent?: { spaceRoot?: string } }).structuredContent;
+      expect(carried?.spaceRoot).toBe(other);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  it("reads the named Space's front page, not the launched one's", async () => {
+    const other = realpathSync(mkdtempSync(path.join(tmpdir(), "front-")));
+    writeFileSync(path.join(other, "index.md"), "# Front of the named Space\n");
+    try {
+      const read = text(await client.callTool({ name: "read_document", arguments: { folder: other } }));
+      expect(read).toContain("Front of the named Space");
+      expect(read).not.toContain("# Root");
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a folder that is not a Space instead of answering from the launch root", async () => {
+    const missing = path.join(tmpdir(), "no-such-space-at-all");
+    const result = await client.callTool({ name: "list_documents", arguments: { folder: missing } });
+    expect((result as { isError?: boolean }).isError).toBe(true);
+    expect(text(result)).toContain("The Space does not exist");
+  });
+
+  it("answers as it always did when no folder is named", async () => {
+    expect(text(await client.callTool({ name: "list_documents", arguments: {} }))).toContain("[doc] index.md");
+  });
+});
