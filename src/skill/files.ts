@@ -322,7 +322,8 @@ about each one (\`y\` yes, \`n\` no, \`a\` all, \`q\` quit). Delimiters may be \
 change the document: they answer only in Edit mode, one undo step per run, and every byte nobody
 named is written back exactly as it was.
 
-\`:toc\` toggles the contents panel from the bar. Any other name is refused plainly.
+\`:toc\` opens the contents panel with the document's own headings in it; a press on one travels to
+that heading, and the panel says so when a document holds none. Any other name is refused plainly.
 
 ## Surrounds
 

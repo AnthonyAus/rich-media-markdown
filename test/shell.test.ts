@@ -376,3 +376,102 @@ describe("the shell", () => {
     expect(comment?.getAttribute("aria-label")).toBe("Add a comment");
   });
 });
+describe("the contents panel", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const panel = () => dom.window.document.querySelector<HTMLElement>(".toc-panel");
+  const entries = () => [...(panel()?.querySelectorAll<HTMLElement>(".toc-entry") ?? [])];
+
+  beforeEach(() => {
+    // A shell left standing still hears the bar: retire it before the next is built.
+    dom.window.location.hash = "";
+  });
+
+  it("draws the document's headings when the bar asks for the contents", async () => {
+    const opened = makeShell();
+    await opened.start();
+    expect(panel()!.hidden).toBe(true);
+    click(dom.window.document.querySelector('[data-role="toc"]'));
+    await settle();
+    expect(panel()!.hidden).toBe(false);
+    // The point of the test: the panel is not merely unhidden, it holds something to look at.
+    expect(entries().map((entry) => entry.textContent)).toEqual(["Root"]);
+    expect(entries()[0]?.dataset["target"]).toBe("h-0");
+    // And the id it names is an id the document really carries.
+    expect(dom.window.document.getElementById("h-0")?.textContent).toBe("Root");
+    expect(panel()!.querySelector(".toc-heading")?.textContent).toBe("Contents");
+  });
+
+  it("follows the document that was opened next, shut or open", async () => {
+    const walked = makeShell();
+    await walked.start();
+    await walked.open("index.md");
+    click(dom.window.document.querySelector('[data-role="toc"]'));
+    await settle();
+    expect(entries().map((entry) => entry.textContent)).toEqual(["Root"]);
+    await walked.open("notes/other.md");
+    await settle();
+    // Still open, and no longer naming a heading from the document that went away.
+    expect(panel()!.hidden).toBe(false);
+    expect(entries().map((entry) => entry.textContent)).toEqual(["Other"]);
+    expect(dom.window.document.getElementById("h-1")).toBeNull();
+  });
+
+  it("says so when the document holds no headings", async () => {
+    const plain = makeShell({ render: () => ({ html: "<p>No headings here.</p>", codeBlocks: [], headings: [] }) });
+    await plain.start();
+    await plain.open("index.md");
+    click(dom.window.document.querySelector('[data-role="toc"]'));
+    await settle();
+    expect(entries()).toHaveLength(0);
+    expect(panel()!.querySelector(".toc-empty")?.textContent).toContain("no headings");
+  });
+
+  it("says no document is open rather than that it holds no headings", async () => {
+    // An empty Space, because start() otherwise opens the first document there is and the panel is
+    // then answering a question about a document that stands.
+    const idle = makeShell({ list: async (): Promise<ShellEntry[]> => [] });
+    await idle.start();
+    click(dom.window.document.querySelector('[data-role="toc"]'));
+    await settle();
+    expect(panel()!.querySelector(".toc-empty")?.textContent).toBe("No document is open.");
+  });
+
+  it("scrolls to the heading a press names, without moving the address", async () => {
+    const jumped = makeShell();
+    await jumped.start();
+    await jumped.open("index.md");
+    const scrolled: Element[] = [];
+    const stand = dom.window.Element.prototype as unknown as Record<string, unknown>;
+    const had = Object.hasOwn(dom.window.Element.prototype, "scrollIntoView");
+    stand["scrollIntoView"] = function (this: Element) { scrolled.push(this); };
+    try {
+      click(dom.window.document.querySelector('[data-role="toc"]'));
+      await settle();
+      const address = dom.window.location.hash;
+      click(entries()[0] ?? null);
+      await settle();
+      expect(scrolled.map((node) => node.id)).toEqual(["h-0"]);
+      // The hash still says which document is open — an anchor reading `#h-0` would have said
+      // otherwise, and handed the shell a document path called "h-0".
+      expect(dom.window.location.hash).toBe(address);
+      expect(hashToDocumentPath(dom.window.location.hash)).toBe("index.md");
+    } finally {
+      if (had) { /* leave whatever stood there */ } else { delete stand["scrollIntoView"]; }
+    }
+  });
+
+  it("refuses to travel to a heading the rendered document does not hold", async () => {
+    const verbatim = makeShell();
+    await verbatim.start();
+    await verbatim.open("index.md");
+    click(dom.window.document.querySelector('[data-role="toc"]'));
+    await settle();
+    // Under the file's own text the ids are not on screen: pressing says so rather than doing nothing.
+    await verbatim.setMode("edit");
+    await verbatim.setSurface("verbatim");
+    await settle();
+    click(entries()[0] ?? null);
+    await settle();
+    expect(dom.window.document.querySelector(".notice")?.textContent).toMatch(/rich surface/);
+  });
+});

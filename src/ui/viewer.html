@@ -673,7 +673,30 @@
                           outline-offset: -2px; }
       /* Read-only says why beside itself rather than only refusing the keystrokes. */
       .text-surface[data-read-only="true"] { opacity: .75; cursor: default; }
-      .config-panel, .toc-panel { padding: .6rem; overflow: auto; }
+      .config-panel { padding: .6rem; overflow: auto; }
+      /* The contents take a column beside the document the way the file tree does: without a share
+         of the row for itself an empty list has no width to draw into, which is half of why the
+         panel looked like nothing had happened. Trailing edge, ahead of the tree — the headings
+         belong to the document open here, the files do not. */
+      .toc-panel { order: 1; inline-size: 16rem; max-inline-size: min(45vw, 22rem); flex: 0 0 auto;
+                   padding: .6rem; overflow: auto; border-inline-start: 1px solid
+                   color-mix(in srgb, currentColor 18%, transparent); }
+      .toc-heading { margin: 0 0 .3rem; font-size: .8rem; letter-spacing: .02em; opacity: .7; }
+      .toc-empty { margin: 0; opacity: .7; }
+      .toc-list { list-style: none; margin: 0; padding: 0; }
+      /* A heading's depth is shown by where it stands, so a document read as a list still reads as
+         the shape it has: level one flush, each level under its parent. */
+      .toc-item[data-level="1"] { padding-inline-start: 0; }
+      .toc-item[data-level="2"] { padding-inline-start: .7rem; }
+      .toc-item[data-level="3"] { padding-inline-start: 1.4rem; }
+      .toc-item[data-level="4"] { padding-inline-start: 2.1rem; }
+      .toc-item[data-level="5"], .toc-item[data-level="6"] { padding-inline-start: 2.8rem; }
+      .toc-entry { display: block; inline-size: 100%; text-align: start; font: inherit; font-size: .9rem;
+                   border: 0; background: none; color: inherit; cursor: pointer; padding: .12rem .25rem; }
+      .toc-entry:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+      /* The same guard the command bar keeps: a control given a `display` of its own has to say that
+         `hidden` still beats it, or a shut panel measures taller than zero on screen. */
+      .toc-panel[hidden] { display: none; }
       .notice { padding: .4rem .6rem; background: color-mix(in srgb, currentColor 8%, transparent); }
       .card { border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
               padding: .5rem; margin: .5rem 0; }

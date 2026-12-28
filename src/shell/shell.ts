@@ -439,7 +439,10 @@ export class Shell {
       this.elements["files"]?.setAttribute("aria-pressed", String(!tree.hidden));
     }, "folder");
     this.elements["files"].setAttribute("aria-pressed", "false");
-    this.elements["toc"] = button(bar, "toc", "Contents", () => this.toggle("toc-panel"), "list");
+    // Drawn when it is asked for, not when the panel was built: the aside exists empty at this
+    // point and holds nothing until a document has been read. Opening it is the moment the
+    // headings are wanted, so it is where they are collected.
+    this.elements["toc"] = button(bar, "toc", "Contents", () => this.toggleContents(), "list");
     this.elements["fullscreen"] = button(
       bar,
       "fullscreen",
@@ -1147,7 +1150,7 @@ export class Shell {
 
   private vimCommand(name: string): void {
     if (name === "toc") {
-      this.toggle("toc-panel");
+      this.toggleContents();
       return;
     }
     // Only substitutes reach the substitute reader; every other name is answered plainly.
@@ -2370,6 +2373,10 @@ export class Shell {
     this.dashboards.length = 0;
     this.dashboardBodies.clear();
     view.innerHTML = html;
+    // The contents name the headings of the document on screen now, and those went with the old
+    // pane: a list left standing points at ids no element carries. Drawing while the panel is shut
+    // costs one pass over the headings and means what is drawn is true whenever it is opened.
+    this.drawContents();
   }
 
   private showRendered(): void {
@@ -2956,6 +2963,73 @@ export class Shell {
   /** The table of contents, built from the document's own headings. */
   contents(): readonly { level: number; text: string; id: string }[] {
     return this.rendered?.headings ?? [];
+  }
+
+  /**
+   * Show or shut the contents panel, with the list read as it is shown rather than as it was built.
+   */
+  private toggleContents(): void {
+    this.drawContents();
+    this.toggle("toc-panel");
+  }
+
+  /**
+   * Put the document's headings into the contents panel.
+   *
+   * The aside alone was never enough: `hidden` flipping on an empty column moved nothing anyone
+   * could see, which is why pressing Contents appeared to do nothing. Every renderer already
+   * collects the headings and stamps each one an id; what was missing was this half.
+   *
+   * The entries are buttons and not anchors on purpose. The URL's hash names the document —
+   * `#/notes/index.md` — so an anchor reading `#h-0` would rewrite the address saying which file is
+   * open and hand the shell a document path called "h-0". A press scrolls instead.
+   */
+  private drawContents(): void {
+    const panel = this.elements["toc-panel"];
+    if (panel === undefined) return;
+    panel.innerHTML = "";
+    el(panel, "h3", "toc-heading").textContent = "Contents";
+    const entries = this.contents();
+    if (entries.length === 0) {
+      // Two emptinesses, and saying which one stands: a Space holding nothing is not a document
+      // whose headings are missing. Both are answered with words rather than an empty list under a
+      // heading promising one, because the panel is opened often enough that its silence should read.
+      el(panel, "p", "toc-empty").textContent =
+        this.rendered === undefined ? "No document is open." : "This document holds no headings.";
+      return;
+    }
+    const list = el(panel, "ul", "toc-list");
+    for (const entry of entries) {
+      const item = el(list, "li", "toc-item");
+      // The depth travels in the markup rather than in padding counted here, so the stylesheet
+      // keeps the opinion about how far a sub-heading sits from its parent.
+      item.dataset["level"] = String(entry.level);
+      const jump = el(item, "button", "toc-entry") as HTMLButtonElement;
+      jump.type = "button";
+      jump.dataset["target"] = entry.id;
+      jump.textContent = entry.text;
+      name(jump, `Jump to ${entry.text}`);
+      jump.addEventListener("click", () => this.jumpToHeading(entry.id));
+    }
+  }
+
+  /**
+   * Scroll to one heading by the id its renderer gave it.
+   *
+   * The ids live on the rendered document. Under the file's own text there is nothing to point at,
+   * and moving nowhere while claiming to have moved is worse than saying which surface holds them.
+   */
+  private jumpToHeading(id: string): void {
+    const view = this.elements["document"];
+    const target = view?.querySelector<HTMLElement>(`#${id}`);
+    if (target === undefined || target === null) {
+      this.showNotice("A heading is named on the rendered document; switch to the rich surface first.");
+      return;
+    }
+    // Where scrollIntoView does not exist there is no scrolling to do, and throwing from a click
+    // handler would leave the press unanswered rather than unscrollable.
+    if (typeof target.scrollIntoView !== "function") return;
+    target.scrollIntoView({ block: "start" });
   }
 
   /** What an empty Space says: what it is, and how to configure it. */

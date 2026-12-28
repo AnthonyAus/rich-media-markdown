@@ -192,7 +192,11 @@ describe("the vim-entry bar", () => {
   it("toggles the contents with :toc and refuses what it does not know", () => {
     chord();
     press(":", "t", "o", "c", "Enter");
-    expect((dom.window.document.querySelector(".toc-panel") as HTMLElement).hidden).toBe(false);
+    const panel = dom.window.document.querySelector<HTMLElement>(".toc-panel")!;
+    expect(panel.hidden).toBe(false);
+    // Toggling was never the whole act: the panel has to hold the document's headings, or it opens
+    // on nothing and the chord looks like it did nothing at all.
+    expect([...panel.querySelectorAll(".toc-entry")].map((entry) => entry.textContent)).toEqual(["Root"]);
     press(":", "b", "o", "g", "u", "s", "Enter");
     expect(banner()!.textContent).toMatch(/not known/);
   });
